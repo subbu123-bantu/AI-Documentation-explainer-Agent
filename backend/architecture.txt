@@ -1,0 +1,35 @@
+backend/
+│
+├── api/
+│   ├── __init__.py
+│   ├── crawl.py
+│   └── ask.py
+│
+├── crawler/
+│   ├── __init__.py
+│   ├── crawler.py          # base crawler interface
+│   ├── website.py          # website crawler
+│   ├── github.py           # GitHub crawler (later)
+│   ├── swagger.py          # OpenAPI crawler (later)
+│   └── markdown.py         # Markdown crawler (later)
+│
+├── parser/
+│   ├── __init__.py
+│   └── html_parser.py
+│
+├── models/
+│   ├── __init__.py
+│   ├── document.py
+│   ├── chunk.py
+│   └── embedding.py
+│
+├── services/
+│   ├── crawl_service.py
+│   ├── embedding_service.py
+│   └── search_service.py
+│
+├── llm/
+├── database/
+├── embedding/
+├── utils/
+└── main.py

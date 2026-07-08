@@ -1,0 +1,47 @@
+version: "3.9"
+
+services:
+
+  backend:
+    build: .
+    container_name: doc-agent-api
+
+    ports:
+      - "8001:8000"
+
+    volumes:
+      - .:/app
+
+    env_file:
+      - .env
+
+    depends_on:
+      - qdrant
+      - postgres
+
+  qdrant:
+    image: qdrant/qdrant:latest
+
+    container_name: qdrant
+
+    ports:
+      - "6333:6333"
+
+    volumes:
+      - qdrant_storage:/qdrant/storage
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: doc-agent-db
+    environment:
+      POSTGRES_DB: docagent
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: SUBBUrock@123
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  qdrant_storage:
+  pgdata:
