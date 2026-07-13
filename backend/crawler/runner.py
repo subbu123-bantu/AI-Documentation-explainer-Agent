@@ -1,6 +1,11 @@
 import asyncio
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from scrapy.utils.reactor import install_reactor
+import crochet
+from scrapy.crawler import CrawlerRunner
+from .spider import DocSpider
+from .pipeline import ResultPipeline
 
 BASE_SETTINGS = {
     "ITEM_PIPELINES": {
@@ -25,10 +30,9 @@ def _start_reactor():
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
 
-    from scrapy.utils.reactor import install_reactor
+    
     install_reactor("twisted.internet.asyncioreactor.AsyncioSelectorReactor")
-
-    import crochet
+      
     crochet.setup()
 
     _reactor_ready.set()
@@ -41,15 +45,10 @@ _reactor_ready.wait()
 _executor = ThreadPoolExecutor(max_workers=1)
 
 
-def _run_crawl(url: str, use_playwright: bool) -> list[dict]:
-    from scrapy.crawler import CrawlerRunner
-    from .spider import DocSpider
-    from .pipeline import ResultPipeline
+def _run_crawl(url: str, use_playwright: bool) -> list[dict]:   
 
     settings = PLAYWRIGHT_SETTINGS if use_playwright else BASE_SETTINGS
     runner = CrawlerRunner(settings)
-
-    import crochet
 
     @crochet.wait_for(timeout=120.0)
     def _crawl():

@@ -1,40 +1,13 @@
-from sqlalchemy import text
-
-from backend.database.session import SessionLocal
-from backend.models.documents import Document
-from backend.models.chunk import Chunk
-from backend.embedding.embedding import embeddings
+from backend.embedding.embedding import get_embeddings
+from backend.services.qdrant_service import search as qdrant_search
+from backend.services.reranker import rerank
 
 
-def search(query: str, limit: int = 10) -> list[dict]:
-    query_vec = embeddings.embed_query(query)
-    vec_str = str(query_vec)
+RETRIEVE_K = 20
+RERANK_K = 5
 
-    db = SessionLocal()
-    try:
-        rows = db.execute(
-            text(f"""
-                SELECT c.id, c.content, c.document_id, d.url, d.title,
-                       1 - (c.embedding <=> CAST(:vec AS vector)) AS score
-                FROM chunks c
-                JOIN documents d ON d.id = c.document_id
-                WHERE c.embedding IS NOT NULL
-                ORDER BY c.embedding <=> CAST(:vec AS vector)
-                LIMIT :limit
-            """),
-            {"vec": vec_str, "limit": limit},
-        ).fetchall()
 
-        return [
-            {
-                "chunk_id": r.id,
-                "content": r.content,
-                "document_id": r.document_id,
-                "url": r.url,
-                "title": r.title,
-                "score": round(float(r.score), 4),
-            }
-            for r in rows
-        ]
-    finally:
-        db.close()
+def search(query: str) -> list[dict]:
+    query_vec = get_embeddings().embed_query(query)
+    results = qdrant_search(query_vec, limit=RETRIEVE_K)
+    return rerank(query, results, top_k=RERANK_K)

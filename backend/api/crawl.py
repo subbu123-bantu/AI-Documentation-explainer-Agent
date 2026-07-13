@@ -3,9 +3,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from backend.crawler.runner import crawl as run_crawl
+from backend.crawler.github import GitHubCrawler
 from backend.database.session import get_db
 from backend.models.documents import Document
-from backend.models.chunk import Chunk
 
 router = APIRouter()
 
@@ -15,10 +15,29 @@ class CrawlRequest(BaseModel):
     use_playwright: bool = False
 
 
+class GitHubCrawlRequest(BaseModel):
+    url: str
+    token: str | None = None
+
+
 @router.post("/crawl")
 async def crawl(request: CrawlRequest):
     try:
         return await run_crawl(request.url, request.use_playwright)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/crawl/github")
+async def crawl_github(request: GitHubCrawlRequest):
+    try:
+        crawler = GitHubCrawler(token=request.token)
+        results = await crawler.crawl(request.url)
+        return {
+            "url": request.url,
+            "files_processed": len(results),
+            "results": results,
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -32,7 +51,6 @@ def list_documents(db: Session = Depends(get_db)):
             "url": d.url,
             "title": d.title,
             "created_at": d.created_at,
-            "chunk_count": db.query(Chunk).filter(Chunk.document_id == d.id).count(),
         }
         for d in docs
     ]
@@ -43,7 +61,6 @@ def get_document(doc_id: int, db: Session = Depends(get_db)):
     doc = db.query(Document).filter(Document.id == doc_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
-    chunks = db.query(Chunk).filter(Chunk.document_id == doc_id).order_by(Chunk.chunk_index).all()
     return {
         "id": doc.id,
         "url": doc.url,
@@ -51,11 +68,4 @@ def get_document(doc_id: int, db: Session = Depends(get_db)):
         "raw_html": doc.raw_html,
         "cleaned_text": doc.cleaned_text,
         "created_at": doc.created_at,
-        "chunks": [
-            {
-                "index": c.chunk_index,
-                "content": c.content,
-            }
-            for c in chunks
-        ],
     }

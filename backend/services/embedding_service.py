@@ -1,13 +1,13 @@
-from backend.embedding.embedding import embeddings
+from backend.embedding.embedding import get_embeddings
 from backend.database.session import SessionLocal, init_db
 from backend.models.documents import Document
-from backend.models.chunk import Chunk
 from backend.parser.html_parser import extract_text
-from backend.services.chunking_service import chunk_text
+from backend.services.chunking_service import chunk_sections
+from backend.services.qdrant_service import upsert_chunks, delete_chunks
 
 
-def process_document(url: str, title: str | None, raw_html: str) -> dict:
-    cleaned = extract_text(raw_html)
+def process_document(url: str, title: str | None, raw_html: str, cleaned_text: str | None = None) -> dict:
+    cleaned = cleaned_text if cleaned_text is not None else extract_text(raw_html)
 
     db = SessionLocal()
     try:
@@ -21,26 +21,20 @@ def process_document(url: str, title: str | None, raw_html: str) -> dict:
             doc.raw_html = raw_html
             doc.cleaned_text = cleaned
 
-        db.query(Chunk).filter_by(document_id=doc.id).delete()
-
-        chunks = chunk_text(cleaned)
-        vectors = embeddings.embed_documents(chunks)
-
-        for i, (content, vec) in enumerate(zip(chunks, vectors)):
-            db.add(Chunk(
-                document_id=doc.id,
-                chunk_index=i,
-                content=content,
-                embedding=vec,
-            ))
-
         db.commit()
-        return {"document_id": doc.id, "chunks": len(chunks)}
     except Exception:
         db.rollback()
         raise
     finally:
         db.close()
+
+    delete_chunks(url)
+    chunks = chunk_sections(cleaned)
+    contents = [c["content"] for c in chunks]
+    vectors = get_embeddings().embed_documents(contents)
+    upsert_chunks(url, title, chunks, vectors)
+
+    return {"document_id": doc.id if doc else None, "chunks": len(chunks)}
 
 
 init_db()
