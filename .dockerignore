@@ -1,0 +1,13 @@
+.git
+.gitignore
+.pytest_cache
+__pycache__
+*.pyc
+.env
+.venv
+venv
+data
+frontend/node_modules
+frontend/dist
+README.md
+commandsToRemember.txt

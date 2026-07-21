@@ -27,16 +27,18 @@ _reactor_ready = threading.Event()
 
 
 def _start_reactor():
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
+    try:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
 
-    
-    install_reactor("twisted.internet.asyncioreactor.AsyncioSelectorReactor")
-      
-    crochet.setup()
+        install_reactor("twisted.internet.asyncioreactor.AsyncioSelectorReactor")
 
-    _reactor_ready.set()
-    loop.run_forever()
+        crochet.setup()
+
+        _reactor_ready.set()
+        loop.run_forever()
+    except Exception:
+        _reactor_ready.set()
 
 
 threading.Thread(target=_start_reactor, daemon=True).start()
@@ -45,10 +47,13 @@ _reactor_ready.wait()
 _executor = ThreadPoolExecutor(max_workers=1)
 
 
-def _run_crawl(url: str, use_playwright: bool) -> list[dict]:   
-
+def _setup_runner(use_playwright: bool) -> CrawlerRunner:
     settings = PLAYWRIGHT_SETTINGS if use_playwright else BASE_SETTINGS
-    runner = CrawlerRunner(settings)
+    return CrawlerRunner(settings)
+
+
+def _run_crawl(url: str, use_playwright: bool) -> list[dict]:
+    runner = _setup_runner(use_playwright)
 
     @crochet.wait_for(timeout=120.0)
     def _crawl():
