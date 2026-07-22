@@ -1,37 +1,42 @@
+import re
+
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-
 _splitter = RecursiveCharacterTextSplitter(
-    chunk_size=1000,
-    chunk_overlap=200,
+    chunk_size=1500,
+    chunk_overlap=300,
     separators=["\n```\n", "\n\n", "\n", ". ", " ", ""],
 )
+
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+)$", re.MULTILINE)
 
 
 def extract_sections(text: str) -> list[dict]:
     sections = []
-    current_heading = "Introduction"
-    current_lines = []
+    pos = 0
 
-    for line in text.split("\n"):
-        if line.startswith("## "):
-            if current_lines:
-                sections.append({
-                    "heading": current_heading,
-                    "content": "\n".join(current_lines).strip(),
-                })
-            current_heading = line[3:].strip()
-            current_lines = []
+    for match in _HEADING_RE.finditer(text):
+        before = text[pos : match.start()].strip()
+        if before:
+            heading = sections[-1]["heading"] if sections else "Introduction"
+            sections.append({"heading": heading, "content": before})
+
+        sections.append({"heading": match.group(2).strip(), "content": ""})
+        pos = match.end()
+
+    rest = text[pos:].strip()
+    if rest:
+        heading = sections[-1]["heading"] if sections else "Introduction"
+        sections.append({"heading": heading, "content": rest})
+
+    merged = []
+    for s in sections:
+        if merged and merged[-1]["heading"] == s["heading"]:
+            merged[-1]["content"] += "\n" + s["content"]
         else:
-            current_lines.append(line)
+            merged.append(s)
 
-    if current_lines:
-        sections.append({
-            "heading": current_heading,
-            "content": "\n".join(current_lines).strip(),
-        })
-
-    return sections
+    return merged
 
 
 def chunk_text(text: str) -> list[str]:
@@ -42,11 +47,17 @@ def chunk_sections(text: str) -> list[dict]:
     sections = extract_sections(text)
     chunks = []
     for section in sections:
-        section_chunks = _splitter.split_text(section["content"])
+        heading = section["heading"]
+        content = section["content"]
+        if not content.strip():
+            continue
+        combined = f"# {heading}\n\n{content}" if heading != "Introduction" else content
+        section_chunks = _splitter.split_text(combined)
         for chunk in section_chunks:
-            if chunk.strip():
+            stripped = chunk.strip()
+            if stripped:
                 chunks.append({
-                    "content": chunk.strip(),
-                    "section": section["heading"],
+                    "content": stripped,
+                    "section": heading,
                 })
     return chunks

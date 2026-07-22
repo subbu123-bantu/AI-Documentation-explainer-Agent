@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from langsmith import traceable
 
 from backend.crawler.runner import crawl as run_crawl
 from backend.crawler.github import GitHubCrawler
@@ -21,6 +22,7 @@ class GitHubCrawlRequest(BaseModel):
 
 
 @router.post("/crawl")
+@traceable(run_type="chain", name="crawl_endpoint")
 async def crawl(request: CrawlRequest):
     try:
         return await run_crawl(request.url, request.use_playwright)
@@ -29,6 +31,7 @@ async def crawl(request: CrawlRequest):
 
 
 @router.post("/crawl/github")
+@traceable(run_type="chain", name="crawl_github_endpoint")
 async def crawl_github(request: GitHubCrawlRequest):
     try:
         crawler = GitHubCrawler(token=request.token)
@@ -43,6 +46,7 @@ async def crawl_github(request: GitHubCrawlRequest):
 
 
 @router.get("/documents")
+@traceable(run_type="chain", name="list_documents_endpoint")
 def list_documents(db: Session = Depends(get_db)):
     docs = db.query(Document).order_by(Document.id.desc()).all()
     return [
@@ -57,6 +61,7 @@ def list_documents(db: Session = Depends(get_db)):
 
 
 @router.get("/documents/{doc_id}")
+@traceable(run_type="chain", name="get_document_endpoint")
 def get_document(doc_id: int, db: Session = Depends(get_db)):
     doc = db.query(Document).filter(Document.id == doc_id).first()
     if not doc:

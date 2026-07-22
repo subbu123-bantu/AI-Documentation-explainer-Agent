@@ -24,7 +24,7 @@ def rerank(query: str, results: list[dict], top_k: int = 5) -> list[dict]:
     if not reranker:
         return results[:top_k]
 
-    pairs = [(query, r["content"]) for r in results]
+    pairs = [(query, r["content"][:2000]) for r in results]
     scores = reranker.predict(pairs)
 
     for r, score in zip(results, scores):

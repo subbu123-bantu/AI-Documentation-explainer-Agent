@@ -1,29 +1,24 @@
+import asyncio
+
+from backend.parser.markdown_parser import extract_text_from_markdown
 from backend.services.embedding_service import process_document
 
-_results = []
 
+async def process_crawl_result(
+    url: str, title: str, raw_html: str, content_type: str = ""
+) -> dict:
+    cleaned_text = None
+    if "markdown" in content_type:
+        cleaned_text = extract_text_from_markdown(raw_html)
 
-class ResultPipeline:
-    def process_item(self, item, spider=None):
-        data = dict(item)
-        _results.append(data)
+    loop = asyncio.get_running_loop()
 
-        try:
-            result = process_document(
-                url=data["url"],
-                title=data.get("title"),
-                raw_html=data.get("text", ""),
-            )
-            data["_processed"] = result
-        except Exception as e:
-            data["_error"] = str(e)
+    def _sync_process():
+        return process_document(
+            url=url,
+            title=title,
+            raw_html=raw_html,
+            cleaned_text=cleaned_text,
+        )
 
-        return item
-
-    @classmethod
-    def get_results(cls):
-        return list(_results)
-
-    @classmethod
-    def clear(cls):
-        _results.clear()
+    return await loop.run_in_executor(None, _sync_process)

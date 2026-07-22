@@ -327,11 +327,99 @@ form {
 .msg-content {
   word-break: break-word;
   overflow-wrap: break-word;
-  white-space: pre-wrap;
 }
 
 .msg-content.thinking {
   animation: pulse 1.2s infinite;
+}
+
+/* ─── Markdown rendered content ─── */
+.markdown-body p {
+  margin: 0 0 8px;
+  line-height: 1.6;
+}
+
+.markdown-body p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body ul {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.markdown-body ul:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body li {
+  margin-bottom: 4px;
+  line-height: 1.5;
+}
+
+.markdown-body li:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #1e293b;
+  color: #f472b6;
+  font-size: 0.85em;
+}
+
+.markdown-body pre {
+  margin: 8px 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #0f172a;
+  overflow-x: auto;
+}
+
+.markdown-body pre code {
+  padding: 0;
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.markdown-body strong {
+  color: #f1f5f9;
+  font-weight: 700;
+}
+
+.markdown-body a {
+  color: #38bdf8;
+  text-decoration: underline;
+}
+
+.markdown-body a:hover {
+  color: #7dd3fc;
+}
+
+.source-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border-radius: 3px;
+  background: #0ea5e9;
+  color: #fff !important;
+  text-decoration: none !important;
+  vertical-align: super;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.source-badge:hover {
+  background: #0284c7;
 }
 
 @keyframes pulse {
@@ -342,51 +430,6 @@ form {
   50% {
     opacity: 0.4;
   }
-}
-
-.sources-box {
-  margin-bottom: 16px;
-  padding: 12px;
-  border-radius: 8px;
-  background: #1e293b;
-  border: 1px solid #334155;
-}
-
-.sources-box h3 {
-  font-size: 0.85rem;
-  color: #94a3b8;
-  margin-bottom: 8px;
-}
-
-.source-item {
-  margin-bottom: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #334155;
-}
-
-.source-item:last-child {
-  border-bottom: none;
-  margin-bottom: 0;
-  padding-bottom: 0;
-}
-
-.source-item a {
-  font-weight: 600;
-  font-size: 0.9rem;
-}
-
-.source-section {
-  margin-left: 8px;
-  font-size: 0.8rem;
-  color: #64748b;
-}
-
-.source-content {
-  margin-top: 4px;
-  font-size: 0.8rem;
-  color: #94a3b8;
-  word-break: break-word;
-  overflow-wrap: break-word;
 }
 
 .ask-form {
@@ -408,4 +451,95 @@ form {
 
 .ask-form input:focus {
   border-color: #0ea5e9;
+}
+
+/* ─── Sources ─── */
+.sources-details {
+  margin-top: 12px;
+  border-top: 1px solid #475569;
+  padding-top: 8px;
+}
+
+.sources-summary {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #94a3b8;
+  cursor: pointer;
+  user-select: none;
+  padding: 4px 0;
+}
+
+.sources-summary:hover {
+  color: #38bdf8;
+}
+
+.sources-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.source-card {
+  display: flex;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  text-decoration: none;
+  transition: border-color 0.15s;
+  align-items: flex-start;
+}
+
+.source-card:hover {
+  border-color: #0ea5e9;
+  text-decoration: none;
+}
+
+.source-number {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border-radius: 4px;
+  background: #0ea5e9;
+  color: #fff;
+}
+
+.source-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.source-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-section {
+  font-size: 0.75rem;
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-url {
+  font-size: 0.7rem;
+  color: #64748b;
+  word-break: break-all;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

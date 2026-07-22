@@ -2,34 +2,48 @@ backend/
 │
 ├── api/
 │   ├── __init__.py
-│   ├── crawl.py
-│   └── ask.py
+│   ├── crawl.py            # crawl & document CRUD endpoints
+│   └── ask.py              # search & ask endpoints
 │
 ├── crawler/
 │   ├── __init__.py
-│   ├── crawler.py          # base crawler interface
-│   ├── website.py          # website crawler
-│   ├── github.py           # GitHub crawler (later)
-│   ├── swagger.py          # OpenAPI crawler (later)
-│   └── markdown.py         # Markdown crawler (later)
+│   ├── spider.py           # Scrapy spider for web docs
+│   ├── pipeline.py         # Scrapy pipeline → embedding
+│   ├── items.py            # Scrapy item definition
+│   ├── runner.py           # Reactor setup & crawl runner
+│   └── github.py           # GitHub repo crawler
 │
 ├── parser/
 │   ├── __init__.py
-│   └── html_parser.py
+│   ├── html_parser.py      # HTML → cleaned text
+│   └── markdown_parser.py  # Markdown → cleaned text
 │
 ├── models/
 │   ├── __init__.py
-│   ├── document.py
-│   ├── chunk.py
-│   └── embedding.py
+│   ├── documents.py        # SQLAlchemy Document + Pydantic models
+│   └── chunk.py            # pgvector Chunk model
 │
 ├── services/
-│   ├── crawl_service.py
-│   ├── embedding_service.py
-│   └── search_service.py
+│   ├── __init__.py
+│   ├── search_service.py   # retrieve + rerank pipeline
+│   ├── llm_service.py      # LLM answer generation
+│   ├── embedding_service.py# document → chunks → vectors
+│   ├── chunking_service.py # text splitting & section extraction
+│   ├── qdrant_service.py   # Qdrant vector DB operations
+│   └── reranker.py         # cross-encoder reranking
 │
-├── llm/
 ├── database/
+│   ├── __init__.py
+│   └── session.py          # SQLAlchemy engine & session
+│
 ├── embedding/
-├── utils/
-└── main.py
+│   ├── __init__.py
+│   └── embedding.py        # HuggingFace embeddings model
+│
+├── tests/
+│   ├── test_app.py
+│   ├── test_parser.py
+│   └── test_github_crawler.py
+│
+├── __init__.py
+└── main.py                 # FastAPI app entry

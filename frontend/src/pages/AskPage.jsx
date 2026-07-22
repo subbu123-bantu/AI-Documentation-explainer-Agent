@@ -1,11 +1,11 @@
 import { useState, useRef, useEffect } from "react";
 import { askQuestion } from "../api";
+import Markdown from "../components/Markdown";
 
 export default function AskPage() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sources, setSources] = useState(null);
   const bottomRef = useRef(null);
 
   useEffect(() => {
@@ -21,7 +21,6 @@ export default function AskPage() {
     setMessages(updated);
     setInput("");
     setLoading(true);
-    setSources(null);
 
     try {
       const history = updated.slice(0, -1).map((m) => ({
@@ -31,11 +30,8 @@ export default function AskPage() {
       const data = await askQuestion(input, history);
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: data.answer },
+        { role: "assistant", content: data.answer, sources: data.sources },
       ]);
-      if (data.sources?.length > 0) {
-        setSources(data.sources);
-      }
     } catch (err) {
       setMessages((prev) => [
         ...prev,
@@ -60,7 +56,38 @@ export default function AskPage() {
         {messages.map((msg, i) => (
           <div key={i} className={`msg ${msg.role}`}>
             <div className="msg-label">{msg.role === "user" ? "You" : "AI"}</div>
-            <div className="msg-content">{msg.content}</div>
+            <div className="msg-content">
+              {msg.role === "assistant" ? (
+                <>
+                  <Markdown content={msg.content} sources={msg.sources} />
+                  {msg.sources?.length > 0 && (
+                    <details className="sources-details">
+                      <summary className="sources-summary">Sources ({msg.sources.length})</summary>
+                      <div className="sources-list">
+                        {msg.sources.map((s) => (
+                          <a
+                            key={s.number}
+                            href={s.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="source-card"
+                          >
+                            <span className="source-number">{s.number}</span>
+                            <div className="source-info">
+                              <span className="source-title">{s.title}</span>
+                              <span className="source-section">{s.section}</span>
+                              <span className="source-url">{s.url}</span>
+                            </div>
+                          </a>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                </>
+              ) : (
+                msg.content
+              )}
+            </div>
           </div>
         ))}
 
@@ -68,21 +95,6 @@ export default function AskPage() {
           <div className="msg assistant">
             <div className="msg-label">AI</div>
             <div className="msg-content thinking">Thinking...</div>
-          </div>
-        )}
-
-        {sources && (
-          <div className="sources-box">
-            <h3>Sources</h3>
-            {sources.map((s, i) => (
-              <div key={i} className="source-item">
-                <a href={s.url} target="_blank" rel="noreferrer">
-                  {s.title}
-                </a>
-                <span className="source-section">{s.section}</span>
-                <p className="source-content">{s.content}</p>
-              </div>
-            ))}
           </div>
         )}
 
