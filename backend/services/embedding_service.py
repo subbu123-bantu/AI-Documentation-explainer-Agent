@@ -1,13 +1,14 @@
+import asyncio
+
 from backend.embedding.embedding import get_embeddings
-from backend.database.session import SessionLocal, init_db
+from backend.database.session import SessionLocal
 from backend.models.documents import Document
-from backend.parser.html_parser import extract_text
 from backend.services.chunking_service import chunk_sections
 from backend.services.qdrant_service import upsert_chunks, delete_chunks
 
 
-def process_document(url: str, title: str | None, raw_html: str, cleaned_text: str | None = None) -> dict:
-    cleaned = cleaned_text if cleaned_text is not None else extract_text(raw_html)
+def process_document(url: str, title: str | None, raw_html: str, cleaned_text: str) -> dict:
+    cleaned = cleaned_text
 
     db = SessionLocal()
     try:
@@ -37,4 +38,15 @@ def process_document(url: str, title: str | None, raw_html: str, cleaned_text: s
     return {"document_id": doc.id if doc else None, "chunks": len(chunks)}
 
 
-init_db()
+async def process_crawl_result(url: str, title: str, markdown: str) -> dict:
+    loop = asyncio.get_running_loop()
+
+    def _sync_process():
+        return process_document(
+            url=url,
+            title=title,
+            raw_html=markdown,
+            cleaned_text=markdown,
+        )
+
+    return await loop.run_in_executor(None, _sync_process)

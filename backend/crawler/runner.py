@@ -1,123 +1,93 @@
-import asyncio
 import logging
-import re
-from urllib.parse import urlparse, urljoin
 
-import httpx
-from bs4 import BeautifulSoup
+from crawl4ai import AsyncWebCrawler, CrawlerRunConfig
+from crawl4ai.deep_crawling import BFSDeepCrawlStrategy
 
-from backend.crawler.pipeline import process_crawl_result
+from backend.services.embedding_service import process_crawl_result
+from backend.services.crawler_service import discover_pages_from_llms, MAX_PAGES
 
 logger = logging.getLogger(__name__)
 
-LLMS_LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
-SKIP_EXTENSIONS = re.compile(
-    r"\.(png|jpg|jpeg|gif|svg|webp|ico|css|js|json|xml|zip|tar|gz|pdf|mp4|mp3|woff2?|eot|ttf)(\?|#)?$",
-    re.I,
-)
 
-MAX_PAGES = 300
-CONCURRENCY = 10
-REQUEST_TIMEOUT = 30
-
-
-async def crawl(url: str, use_playwright: bool = False) -> list[dict]:
-    base = url.rstrip("/")
-    hostname = urlparse(url).hostname
-    pages_to_crawl: set[str] = set()
+async def crawl(url: str) -> list[dict]:
     results: list[dict] = []
-
-    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, follow_redirects=True) as client:
-        llms_url = f"{base}/llms.txt"
-        try:
-            resp = await client.get(llms_url)
-            if resp.status_code == 200 and resp.text.strip():
-                for match in LLMS_LINK.finditer(resp.text):
-                    page_url = match.group(2)
-                    if page_url.startswith("/"):
-                        page_url = base + page_url
-                    parsed = urlparse(page_url)
-                    if not parsed.hostname or parsed.hostname == hostname:
-                        pages_to_crawl.add(page_url)
-                logger.info("Discovered %d pages from llms.txt", len(pages_to_crawl))
-        except Exception as e:
-            logger.warning("Failed to fetch llms.txt: %s", e)
-
-        if not pages_to_crawl:
-            logger.info("No pages from llms.txt, falling back to link crawl")
-            pages_to_crawl = await _discover_links(client, url, hostname)
-
-        if not pages_to_crawl:
-            return results
-
-        sem = asyncio.Semaphore(CONCURRENCY)
-
-        async def fetch_and_process(page_url: str):
-            async with sem:
-                try:
-                    resp = await client.get(page_url)
-                    if resp.status_code != 200:
-                        return
-                    content_type = resp.headers.get("content-type", "")
-                    page_text = resp.text
-
-                    title = ""
-                    if "text/html" in content_type:
-                        soup = BeautifulSoup(page_text, "lxml")
-                        title_tag = soup.find("title")
-                        if title_tag:
-                            title = title_tag.get_text(strip=True)
-                    else:
-                        title_line = page_text.split("\n")[0]
-                        if title_line.startswith("# "):
-                            title = title_line.lstrip("# ").strip()
-                        if not title:
-                            title = page_url.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-
-                    result = await process_crawl_result(
-                        url=page_url,
-                        title=title,
-                        raw_html=page_text,
-                        content_type=content_type,
-                    )
-                    results.append({
-                        "url": page_url,
-                        "title": title,
-                        "_processed": result,
-                    })
-                except Exception as e:
-                    logger.warning("Failed to fetch %s: %s", page_url, e)
-
-        tasks = [fetch_and_process(p) for p in list(pages_to_crawl)[:MAX_PAGES]]
-        await asyncio.gather(*tasks)
-
+    async for _ in _crawl_stream(url, results):
+        pass
     return results
 
 
-async def _discover_links(client: httpx.AsyncClient, url: str, hostname: str) -> set[str]:
-    try:
-        resp = await client.get(url)
-        if resp.status_code != 200:
-            return set()
+async def _crawl_stream(url: str, results: list[dict] | None = None):
+    if results is None:
+        results = []
 
-        soup = BeautifulSoup(resp.text, "lxml")
-        found: set[str] = set()
-        base = url.rstrip("/")
+    yield {"type": "discovering", "message": f"Starting crawl of {url}..."}
 
-        for a_tag in soup.find_all("a", href=True):
-            href = a_tag["href"].strip()
-            absolute = urljoin(url, href)
-            parsed = urlparse(absolute)
-            if (
-                parsed.hostname == hostname
-                and not parsed.fragment
-                and parsed.scheme.startswith("http")
-            ):
-                path = parsed.path.rstrip("/")
-                if path and path != "/" and not SKIP_EXTENSIONS.search(path):
-                    found.add(absolute)
+    llms_pages = await discover_pages_from_llms(url)
 
-        return found
-    except Exception as e:
-        logger.warning("Link discovery failed: %s", e)
-        return set()
+    if llms_pages:
+        pages_list = list(llms_pages)[:MAX_PAGES]
+        total = len(pages_list)
+        yield {"type": "discovered", "count": total, "message": f"Found {total} page(s) from llms.txt"}
+        yield {"type": "info", "message": f"Crawling with crawl4ai ({total} pages)..."}
+
+        run_config = CrawlerRunConfig(stream=True, verbose=False, word_count_threshold=0)
+
+        async with AsyncWebCrawler() as crawler:
+            completed = 0
+            async for result in await crawler.arun_many(pages_list, config=run_config):
+                completed += 1
+                if not result.success:
+                    yield {"type": "error", "url": result.url, "error": result.error_message, "index": completed, "total": total}
+                    continue
+
+                title = result.metadata.get("title", "") if result.metadata else ""
+                markdown = result.markdown or "" if hasattr(result, "markdown") else ""
+
+                yield {"type": "fetching", "url": result.url, "index": completed, "total": total}
+
+                processed = await process_crawl_result(
+                    url=result.url,
+                    title=title,
+                    markdown=markdown,
+                )
+                entry = {"url": result.url, "title": title, "_processed": processed}
+                results.append(entry)
+                yield {"type": "processed", "url": result.url, "title": title, "document_id": processed.get("document_id"), "chunks": processed.get("chunks"), "index": completed, "total": total}
+    else:
+        yield {"type": "discovering", "message": "No llms.txt found, using crawl4ai deep crawl..."}
+
+        strategy = BFSDeepCrawlStrategy(
+            max_depth=5,
+            include_external=False,
+            max_pages=MAX_PAGES,
+        )
+        config = CrawlerRunConfig(
+            deep_crawl_strategy=strategy,
+            stream=True,
+            verbose=False,
+            word_count_threshold=0,
+        )
+
+        async with AsyncWebCrawler() as crawler:
+            completed = 0
+            async for result in await crawler.arun(url, config=config):
+                if not result.success:
+                    yield {"type": "error", "url": result.url, "error": result.error_message}
+                    continue
+
+                completed += 1
+                title = result.metadata.get("title", "") if result.metadata else ""
+                markdown = result.markdown or "" if hasattr(result, "markdown") else ""
+
+                yield {"type": "fetching", "url": result.url, "index": completed, "total": "?"}
+
+                processed = await process_crawl_result(
+                    url=result.url,
+                    title=title,
+                    markdown=markdown,
+                )
+                entry = {"url": result.url, "title": title, "_processed": processed}
+                results.append(entry)
+                yield {"type": "processed", "url": result.url, "title": title, "document_id": processed.get("document_id"), "chunks": processed.get("chunks"), "index": completed, "total": "?"}
+
+    yield {"type": "done", "results": results, "message": f"Crawled {len(results)} page(s)"}

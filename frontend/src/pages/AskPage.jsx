@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { askQuestion } from "../api";
 import Markdown from "../components/Markdown";
+import SourceList from "../components/SourceList";
 
 export default function AskPage() {
   const [messages, setMessages] = useState([]);
@@ -60,29 +61,7 @@ export default function AskPage() {
               {msg.role === "assistant" ? (
                 <>
                   <Markdown content={msg.content} sources={msg.sources} />
-                  {msg.sources?.length > 0 && (
-                    <details className="sources-details">
-                      <summary className="sources-summary">Sources ({msg.sources.length})</summary>
-                      <div className="sources-list">
-                        {msg.sources.map((s) => (
-                          <a
-                            key={s.number}
-                            href={s.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="source-card"
-                          >
-                            <span className="source-number">{s.number}</span>
-                            <div className="source-info">
-                              <span className="source-title">{s.title}</span>
-                              <span className="source-section">{s.section}</span>
-                              <span className="source-url">{s.url}</span>
-                            </div>
-                          </a>
-                        ))}
-                      </div>
-                    </details>
-                  )}
+                  <SourceList sources={msg.sources} />
                 </>
               ) : (
                 msg.content

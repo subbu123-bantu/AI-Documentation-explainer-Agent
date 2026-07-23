@@ -1,30 +1,90 @@
-import { useState } from "react";
-import { crawlWebsite, crawlGitHub } from "../api";
+import { useState, useEffect, useRef } from "react";
+import { crawlGitHub, crawlWebsiteStream } from "../api";
+import { formatTime } from "../services/format";
 
 export default function CrawlPage() {
   const [tab, setTab] = useState("website");
   const [url, setUrl] = useState("");
-  const [usePlaywright, setUsePlaywright] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
+  const [logs, setLogs] = useState([]);
+  const [progress, setProgress] = useState({ current: 0, total: 0 });
+  const cancelRef = useRef(null);
+  const logEndRef = useRef(null);
+
+  useEffect(() => {
+    logEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [logs]);
+
+  function addLog(type, message) {
+    setLogs((prev) => [...prev, { type, message, time: formatTime(new Date()) }]);
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
     setLoading(true);
     setError("");
     setResult(null);
-    try {
-      const data =
-        tab === "website"
-          ? await crawlWebsite(url, usePlaywright)
-          : await crawlGitHub(url);
-      setResult(data);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+    setLogs([]);
+    setProgress({ current: 0, total: 0 });
+
+    if (tab === "github") {
+      try {
+        const data = await crawlGitHub(url);
+        setResult(data);
+        addLog("done", `GitHub crawl complete: ${data.files_processed} files processed`);
+      } catch (err) {
+        setError(err.message);
+        addLog("error", err.message);
+      } finally {
+        setLoading(false);
+      }
+      return;
     }
+
+    addLog("info", "Starting crawl...");
+
+    cancelRef.current = crawlWebsiteStream(
+      url,
+      (event) => {
+        switch (event.type) {
+          case "discovering":
+            addLog("info", event.message);
+            break;
+          case "discovered":
+            setProgress({ current: 0, total: event.count });
+            addLog("info", event.message);
+            break;
+          case "fetching":
+            setProgress({ current: event.index, total: event.total });
+            addLog("fetch", `[${event.index + 1}/${event.total}] Fetching: ${event.url}`);
+            break;
+          case "processed":
+            addLog("success", `[${event.index + 1}/${event.total}] Indexed: ${event.title || event.url} (${event.chunks} chunks)`);
+            break;
+          case "skipped":
+            addLog("warn", `[${event.index + 1}/${event.total}] Skipped (HTTP ${event.status}): ${event.url}`);
+            break;
+          case "error":
+            addLog("error", `[${event.index + 1}/${event.total}] Failed: ${event.url} — ${event.error}`);
+            break;
+          default:
+            if (event.message) addLog("info", event.message);
+            break;
+        }
+      },
+      (results, message) => {
+        setResult(results);
+        addLog("done", message || `Crawled ${results.length} page(s)`);
+        setLoading(false);
+      },
+      (err) => {
+        setError("Connection lost. Check server logs.");
+        addLog("error", "Stream connection closed unexpectedly");
+        setLoading(false);
+      }
+    );
   }
 
   return (
@@ -62,38 +122,35 @@ export default function CrawlPage() {
           />
         </div>
 
-        {tab === "website" && (
-          <div className="field checkbox">
-            <label>
-              <input
-                type="checkbox"
-                checked={usePlaywright}
-                onChange={(e) => setUsePlaywright(e.target.checked)}
-              />
-              Use Playwright (for JavaScript-rendered pages)
-            </label>
-          </div>
-        )}
-
         <button type="submit" className="btn primary" disabled={loading}>
           {loading ? "Crawling..." : "Start Crawl"}
         </button>
       </form>
 
+      {loading && progress.total > 0 && (
+        <div className="progress-bar-wrap">
+          <div className="progress-bar-inner" style={{ width: `${(progress.current / progress.total) * 100}%` }} />
+          <span className="progress-label">{progress.current} / {progress.total}</span>
+        </div>
+      )}
+
       {error && <div className="error-box">Error: {error}</div>}
 
-      {result && (
+      {logs.length > 0 && (
+        <div className="log-box">
+          {logs.map((log, i) => (
+            <div key={i} className={`log-line log-${log.type}`}>
+              <span className="log-time">{log.time}</span>
+              <span className="log-msg">{log.message}</span>
+            </div>
+          ))}
+          <div ref={logEndRef} />
+        </div>
+      )}
+
+      {result && !loading && (
         <div className="result-box">
-          {tab === "github" && (
-            <p>
-              <strong>Files processed:</strong> {result.files_processed}
-            </p>
-          )}
-          {Array.isArray(result) && (
-            <p>
-              <strong>Pages crawled:</strong> {result.length}
-            </p>
-          )}
+          <p><strong>Pages crawled:</strong> {result.length}</p>
           <pre>{JSON.stringify(result, null, 2)}</pre>
         </div>
       )}

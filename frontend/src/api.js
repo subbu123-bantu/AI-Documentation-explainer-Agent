@@ -12,11 +12,31 @@ async function request(path, options = {}) {
   return res.json();
 }
 
-export function crawlWebsite(url, usePlaywright = false) {
-  return request("/crawl", {
-    method: "POST",
-    body: JSON.stringify({ url, use_playwright: usePlaywright }),
-  });
+export function crawlWebsiteStream(url, onEvent, onDone, onError) {
+  const eventSource = new EventSource(
+    `${API_BASE}/crawl/stream?url=${encodeURIComponent(url)}`
+  );
+
+  eventSource.onmessage = (e) => {
+    try {
+      const event = JSON.parse(e.data);
+      if (event.type === "done") {
+        eventSource.close();
+        onDone(event.results, event.message);
+      } else {
+        onEvent(event);
+      }
+    } catch (err) {
+      console.error("SSE parse error:", err);
+    }
+  };
+
+  eventSource.onerror = (err) => {
+    eventSource.close();
+    onError(err);
+  };
+
+  return () => eventSource.close();
 }
 
 export function crawlGitHub(url, token = null) {

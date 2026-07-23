@@ -1,0 +1,29 @@
+from sqlalchemy.orm import Session
+from backend.models.documents import Document
+
+
+def list_documents(db: Session) -> list[dict]:
+    docs = db.query(Document).order_by(Document.id.desc()).all()
+    return [
+        {
+            "id": d.id,
+            "url": d.url,
+            "title": d.title,
+            "created_at": d.created_at,
+        }
+        for d in docs
+    ]
+
+
+def get_document(doc_id: int, db: Session) -> dict | None:
+    doc = db.query(Document).filter(Document.id == doc_id).first()
+    if not doc:
+        return None
+    return {
+        "id": doc.id,
+        "url": doc.url,
+        "title": doc.title,
+        "raw_html": doc.raw_html,
+        "cleaned_text": doc.cleaned_text,
+        "created_at": doc.created_at,
+    }

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { listDocuments, getDocument } from "../api";
+import { formatDate, formatDateTime } from "../services/format";
 
 export default function DocumentsPage() {
   const [docs, setDocs] = useState([]);
@@ -43,7 +44,7 @@ export default function DocumentsPage() {
               <div className="doc-title">{doc.title || doc.url}</div>
               <div className="doc-url">{doc.url}</div>
               <div className="doc-date">
-                {new Date(doc.created_at).toLocaleDateString()}
+                {formatDate(doc.created_at)}
               </div>
             </div>
           ))}
@@ -54,7 +55,7 @@ export default function DocumentsPage() {
             <h2>{detail.title}</h2>
             <p className="doc-url">{detail.url}</p>
             <p className="doc-date">
-              Created: {new Date(detail.created_at).toLocaleString()}
+              Created: {formatDateTime(detail.created_at)}
             </p>
             <h3>Cleaned Text</h3>
             <pre>{detail.cleaned_text}</pre>

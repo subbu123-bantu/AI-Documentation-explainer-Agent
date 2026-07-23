@@ -4,7 +4,6 @@
 fastapi
 uvicorn[standard]
 python-multipart
-scrapy
 playwright
 
 # ==========================
@@ -12,8 +11,6 @@ playwright
 # ==========================
 sqlalchemy
 psycopg2-binary
-alembic
-pgvector
 
 # ==========================
 # Vector Database
@@ -21,52 +18,12 @@ pgvector
 qdrant-client
 
 # ==========================
-# Environment Variables
-# ==========================
-python-dotenv
-
-# ==========================
 # Web Crawling & Parsing
 # ==========================
 crawl4ai
 beautifulsoup4
 lxml
-requests
-
-# ==========================
-# Markdown & HTML
-# ==========================
-markdown
-markdownify
-
-# ==========================
-# PDF Support (later)
-# ==========================
-pymupdf
-
-# ==========================
-# Embeddings & LLM
-# ==========================
-openai
-groq
-sentence-transformers
-
-# ==========================
-# LangChain (optional but helpful)
-# ==========================
-langchain
-langchain-openai
-langchain-qdrant
-langchain-community
-langchain-text-splitters
-langchain-huggingface
-langchain-groq
-langsmith
-
-# ==========================
-# Token Counting
-# ==========================
-tiktoken
+httpx
 
 # ==========================
 # Data Validation
@@ -74,25 +31,17 @@ tiktoken
 pydantic
 
 # ==========================
-# Async Support
+# LangChain Ecosystem (what we use directly)
 # ==========================
-httpx
-aiofiles
+langchain-huggingface
+langchain-groq
+langchain-core
+langchain-text-splitters
 
 # ==========================
-# Twisted + Scrapy Async Bridge
+# Observability
 # ==========================
-crochet
-
-# ==========================
-# Scrapy Playwright Integration
-# ==========================
-scrapy-playwright
-
-# ==========================
-# Logging
-# ==========================
-loguru
+langsmith
 
 # ==========================
 # Testing

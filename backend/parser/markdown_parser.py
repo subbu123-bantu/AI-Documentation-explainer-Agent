@@ -16,6 +16,8 @@ _MDX_TAG = re.compile(
     r"section|article|nav|header|footer|aside|main)[^>]*>",
     re.I,
 )
+_TABLE_ROW = re.compile(r"^\|.+\|$")
+_TABLE_SEP = re.compile(r"^\|[-:| ]+\|$")
 _MERGE_BLANK = re.compile(r"\n{3,}")
 
 
@@ -26,6 +28,7 @@ def extract_text_from_markdown(markdown_text: str) -> str:
 
     parts: list[str] = []
     in_code = False
+    in_table = False
 
     for line in text.split("\n"):
         if line.lstrip().startswith("```"):
@@ -42,6 +45,17 @@ def extract_text_from_markdown(markdown_text: str) -> str:
         if in_code:
             parts.append(line)
             continue
+
+        if _TABLE_ROW.match(line):
+            if not in_table:
+                parts.append("\n")
+                in_table = True
+            parts.append(line)
+            continue
+        else:
+            if in_table:
+                parts.append("\n")
+                in_table = False
 
         heading = _HEADING.match(line)
         if heading:
@@ -73,6 +87,9 @@ def extract_text_from_markdown(markdown_text: str) -> str:
             s = _IMAGE.sub(lambda m: m.group(1) or m.group(2), s)
             s = _LINK.sub(r"\1 (\2)", s)
             parts.append(s)
+
+    if in_table:
+        parts.append("\n")
 
     result = "\n".join(parts)
     result = _MERGE_BLANK.sub("\n\n", result)

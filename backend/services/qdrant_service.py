@@ -50,8 +50,8 @@ def _extract_source(url: str) -> str:
     if len(parts) >= 2:
         name = parts[-2]
         if name in ("readthedocs", "github", "gitbook"):
-            return parts[-3].capitalize() if len(parts) >= 3 else name.capitalize()
-        return name.capitalize()
+            return parts[-3] if len(parts) >= 3 else name
+        return name.replace("-", " ").title()
     return domain
 
 

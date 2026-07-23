@@ -19,7 +19,6 @@ def test_crawl_endpoint():
             "url": "data:text/html,"
             "%3Chtml%3E%3Ctitle%3ET%3C/title%3E"
             "%3Ca%20href%3D%22/x%22%3Ex%3C/a%3E%3Cp%3EHello%3C/p%3E%3C/html%3E",
-            "use_playwright": False,
         },
     )
 

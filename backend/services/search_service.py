@@ -1,5 +1,4 @@
 import logging
-import os
 
 from langsmith import traceable
 from backend.embedding.embedding import get_embeddings
@@ -8,10 +7,23 @@ from backend.services.reranker import rerank
 
 logger = logging.getLogger(__name__)
 
+NO_ANSWER = "I couldn't find any relevant information in the indexed documentation to answer your question."
+
 RETRIEVE_K = 10
 RERANK_K = 3
 
-_IS_TRACING = bool(os.getenv("LANGSMITH_API_KEY"))
+
+def format_sources(results: list[dict]) -> list[dict]:
+    return [
+        {
+            "number": i + 1,
+            "title": r["title"],
+            "url": r["url"],
+            "section": r["section"],
+            "source": r["source"],
+        }
+        for i, r in enumerate(results)
+    ]
 
 
 @traceable(run_type="chain", name="search")
