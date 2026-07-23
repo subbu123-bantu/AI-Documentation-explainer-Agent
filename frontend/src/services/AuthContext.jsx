@@ -1,0 +1,100 @@
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { API_BASE } from "../api";
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const storeTokens = (access, refresh) => {
+    localStorage.setItem("access_token", access);
+    localStorage.setItem("refresh_token", refresh);
+  };
+
+  const clearTokens = () => {
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("refresh_token");
+    setUser(null);
+  };
+
+  const getAccessToken = () => localStorage.getItem("access_token");
+
+  const refreshToken = useCallback(async () => {
+    const refresh = localStorage.getItem("refresh_token");
+    if (!refresh) {
+      clearTokens();
+      return null;
+    }
+    try {
+      const res = await fetch(`${API_BASE}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refresh }),
+      });
+      if (!res.ok) throw new Error("Refresh failed");
+      const data = await res.json();
+      storeTokens(data.access_token, data.refresh_token);
+      return data.access_token;
+    } catch {
+      clearTokens();
+      return null;
+    }
+  }, []);
+
+  const login = async (username, password) => {
+    const res = await fetch(`${API_BASE}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(err || "Login failed");
+    }
+    const data = await res.json();
+    storeTokens(data.access_token, data.refresh_token);
+    setUser({ username });
+    return data;
+  };
+
+  const register = async (username, email, password) => {
+    const res = await fetch(`${API_BASE}/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, email, password }),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(err || "Registration failed");
+    }
+    const data = await res.json();
+    storeTokens(data.access_token, data.refresh_token);
+    setUser({ username });
+    return data;
+  };
+
+  const logout = () => {
+    clearTokens();
+  };
+
+  useEffect(() => {
+    const token = getAccessToken();
+    if (token) {
+      setUser({ username: "User" });
+    }
+    setLoading(false);
+  }, []);
+
+  return (
+    <AuthContext.Provider value={{ user, loading, login, register, logout, getAccessToken, refreshToken }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
+  return ctx;
+}

@@ -1,6 +1,15 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
+import { useAuth } from "../services/AuthContext";
 
 export default function Navbar() {
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+
+  function handleLogout() {
+    logout();
+    navigate("/login");
+  }
+
   return (
     <nav className="navbar">
       <div className="nav-brand">Doc Agent</div>
@@ -15,6 +24,9 @@ export default function Navbar() {
           Ask
         </NavLink>
       </div>
+      <button className="btn logout-btn" onClick={handleLogout}>
+        Logout
+      </button>
     </nav>
   );
 }

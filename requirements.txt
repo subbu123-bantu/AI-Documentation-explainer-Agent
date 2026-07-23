@@ -31,6 +31,12 @@ httpx
 pydantic
 
 # ==========================
+# Authentication
+# ==========================
+python-jose[cryptography]
+passlib[bcrypt]
+
+# ==========================
 # LangChain Ecosystem (what we use directly)
 # ==========================
 langchain-huggingface

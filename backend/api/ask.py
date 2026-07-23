@@ -1,9 +1,10 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from langsmith import traceable
 from pydantic import BaseModel
 
 from backend.services.search_service import search, format_sources, NO_ANSWER
 from backend.services.llm_service import ask
+from backend.api.auth import get_current_user
 
 router = APIRouter()
 
@@ -19,14 +20,14 @@ class QueryRequest(BaseModel):
 
 
 @router.post("/search")
-def search_endpoint(req: QueryRequest):
-    return search(req.query)
+def search_endpoint(req: QueryRequest, user=Depends(get_current_user)):
+    return search(req.query, user.id)
 
 
 @router.post("/ask")
 @traceable(run_type="chain", name="ask_endpoint")
-async def ask_endpoint(req: QueryRequest):
-    results = search(req.query)
+async def ask_endpoint(req: QueryRequest, user=Depends(get_current_user)):
+    results = search(req.query, user.id)
     if not results:
         return {"answer": NO_ANSWER, "sources": []}
 

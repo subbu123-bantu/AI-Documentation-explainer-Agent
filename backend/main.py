@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.api.crawl import router as crawl_router
 from backend.api.ask import router as ask_router
+from backend.api.auth import router as auth_router
 from backend.database.session import init_db
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,7 @@ app.add_middleware(
 
 app.include_router(crawl_router)
 app.include_router(ask_router)
+app.include_router(auth_router)
 
 
 @app.on_event("startup")

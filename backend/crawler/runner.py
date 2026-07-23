@@ -5,18 +5,19 @@ from crawl4ai.deep_crawling import BFSDeepCrawlStrategy
 
 from backend.services.embedding_service import process_crawl_result
 from backend.services.crawler_service import discover_pages_from_llms, MAX_PAGES
+from backend.services.filter_service import is_relevant_page
 
 logger = logging.getLogger(__name__)
 
 
-async def crawl(url: str) -> list[dict]:
+async def crawl(url: str, user_id: int) -> list[dict]:
     results: list[dict] = []
-    async for _ in _crawl_stream(url, results):
+    async for _ in _crawl_stream(url, results, user_id):
         pass
     return results
 
 
-async def _crawl_stream(url: str, results: list[dict] | None = None):
+async def _crawl_stream(url: str, results: list[dict] | None = None, user_id: int | None = None):
     if results is None:
         results = []
 
@@ -45,10 +46,15 @@ async def _crawl_stream(url: str, results: list[dict] | None = None):
 
                 yield {"type": "fetching", "url": result.url, "index": completed, "total": total}
 
+                if not await is_relevant_page(result.url, title, markdown):
+                    yield {"type": "filtered", "url": result.url, "title": title, "index": completed, "total": total}
+                    continue
+
                 processed = await process_crawl_result(
                     url=result.url,
                     title=title,
                     markdown=markdown,
+                    user_id=user_id,
                 )
                 entry = {"url": result.url, "title": title, "_processed": processed}
                 results.append(entry)
@@ -81,10 +87,15 @@ async def _crawl_stream(url: str, results: list[dict] | None = None):
 
                 yield {"type": "fetching", "url": result.url, "index": completed, "total": "?"}
 
+                if not await is_relevant_page(result.url, title, markdown):
+                    yield {"type": "filtered", "url": result.url, "title": title, "index": completed, "total": "?"}
+                    continue
+
                 processed = await process_crawl_result(
                     url=result.url,
                     title=title,
                     markdown=markdown,
+                    user_id=user_id,
                 )
                 entry = {"url": result.url, "title": title, "_processed": processed}
                 results.append(entry)

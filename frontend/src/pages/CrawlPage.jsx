@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { crawlGitHub, crawlWebsiteStream } from "../api";
+import { crawlWebsiteStream, crawlGitHubStream } from "../api";
 import { formatTime } from "../services/format";
 
 export default function CrawlPage() {
@@ -30,16 +30,47 @@ export default function CrawlPage() {
     setProgress({ current: 0, total: 0 });
 
     if (tab === "github") {
-      try {
-        const data = await crawlGitHub(url);
-        setResult(data);
-        addLog("done", `GitHub crawl complete: ${data.files_processed} files processed`);
-      } catch (err) {
-        setError(err.message);
-        addLog("error", err.message);
-      } finally {
-        setLoading(false);
-      }
+      cancelRef.current = crawlGitHubStream(
+        url,
+        (event) => {
+          switch (event.type) {
+            case "discovering":
+            case "info":
+              addLog("info", event.message);
+              break;
+            case "discovered":
+              setProgress({ current: 0, total: event.count });
+              addLog("info", event.message);
+              break;
+            case "fetching":
+              setProgress({ current: event.index, total: event.total });
+              addLog("fetch", `[${event.index + 1}/${event.total}] Fetching: ${event.url}`);
+              break;
+            case "processed":
+              addLog("success", `[${event.index + 1}/${event.total}] Indexed: ${event.title || event.url} (${event.chunks} chunks)`);
+              break;
+            case "filtered":
+              addLog("warn", `[${event.index + 1}/${event.total}] Filtered (irrelevant): ${event.title || event.url}`);
+              break;
+            case "error":
+              addLog("error", `[${event.index + 1}/${event.total}] Failed: ${event.url} — ${event.error}`);
+              break;
+            default:
+              if (event.message) addLog("info", event.message);
+              break;
+          }
+        },
+        (results, message) => {
+          setResult(results);
+          addLog("done", message || `GitHub crawl complete`);
+          setLoading(false);
+        },
+        (err) => {
+          setError("Connection lost. Check server logs.");
+          addLog("error", "Stream connection closed unexpectedly");
+          setLoading(false);
+        }
+      );
       return;
     }
 
@@ -65,6 +96,9 @@ export default function CrawlPage() {
             break;
           case "skipped":
             addLog("warn", `[${event.index + 1}/${event.total}] Skipped (HTTP ${event.status}): ${event.url}`);
+            break;
+          case "filtered":
+            addLog("warn", `[${event.index + 1}/${event.total}] Filtered (irrelevant): ${event.title || event.url}`);
             break;
           case "error":
             addLog("error", `[${event.index + 1}/${event.total}] Failed: ${event.url} — ${event.error}`);

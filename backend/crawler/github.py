@@ -5,13 +5,15 @@ from typing import Optional
 import httpx
 
 from backend.parser.markdown_parser import extract_text_from_markdown
+from backend.services.filter_service import is_relevant_page
 
 GITHUB_API_BASE = "https://api.github.com"
 
 
 class GitHubCrawler:
-    def __init__(self, token: Optional[str] = None):
+    def __init__(self, token: Optional[str] = None, user_id: int | None = None):
         self.token = token or os.getenv("GITHUB_TOKEN")
+        self.user_id = user_id
         self.headers = {"Accept": "application/vnd.github.v3+json"}
         if self.token:
             self.headers["Authorization"] = f"Bearer {self.token}"
@@ -30,40 +32,81 @@ class GitHubCrawler:
         return owner, repo, subpath
 
     async def crawl(self, url: str) -> list[dict]:
-        owner, repo, subpath = self._parse_url(url)
         results: list[dict] = []
+        async for event in self.crawl_stream(url):
+            if event["type"] == "processed":
+                results.append(event)
+        return results
+
+    async def crawl_stream(self, url: str):
+        owner, repo, subpath = self._parse_url(url)
+
+        yield {"type": "discovering", "message": f"Discovering files in {owner}/{repo}..."}
+
+        items: list[dict] = []
 
         readme = await self._fetch_readme(owner, repo)
         if readme:
-            results.append(readme)
+            items.append(readme)
+            yield {"type": "info", "message": f"Found README: {readme['title']}"}
 
         search_path = subpath or "docs"
         doc_files = await self._fetch_directory(owner, repo, search_path)
-        results.extend(doc_files)
+        for f in doc_files:
+            items.append(f)
+        if doc_files:
+            yield {"type": "info", "message": f"Found {len(doc_files)} file(s) in {search_path}/"}
 
         try:
             wiki_pages = await self._fetch_wiki(owner, repo)
-            results.extend(wiki_pages)
+            for w in wiki_pages:
+                items.append(w)
+            if wiki_pages:
+                yield {"type": "info", "message": f"Found {len(wiki_pages)} wiki page(s)"}
         except Exception:
             pass
+
+        total = len(items)
+        yield {"type": "discovered", "count": total, "message": f"Found {total} file(s) total"}
+
+        if total == 0:
+            yield {"type": "done", "results": [], "message": "No documentation files found"}
+            return
 
         from backend.services.embedding_service import process_document
 
         processed = []
-        for item in results:
+        for i, item in enumerate(items):
+            yield {"type": "fetching", "url": item["url"], "index": i, "total": total}
+
+            if not await is_relevant_page(item["url"], item["title"], item.get("cleaned_text") or item.get("content", "")):
+                yield {"type": "filtered", "url": item["url"], "title": item["title"], "index": i, "total": total}
+                continue
+
             try:
                 result = process_document(
                     url=item["url"],
                     title=item["title"],
                     raw_html=item["content"],
                     cleaned_text=item.get("cleaned_text"),
+                    user_id=self.user_id,
                 )
                 item["_processed"] = result
+                processed.append(item)
+                yield {
+                    "type": "processed",
+                    "url": item["url"],
+                    "title": item["title"],
+                    "document_id": result.get("document_id"),
+                    "chunks": result.get("chunks"),
+                    "index": i,
+                    "total": total,
+                }
             except Exception as e:
                 item["_error"] = str(e)
-            processed.append(item)
+                yield {"type": "error", "url": item["url"], "error": str(e), "index": i, "total": total}
 
-        return processed
+        yield {"type": "done", "results": processed, "message": f"Processed {len(processed)} file(s)"}
 
     async def _github_get(self, endpoint: str) -> dict | list | None:
         url = f"{GITHUB_API_BASE}/{endpoint.lstrip('/')}"
@@ -147,6 +190,4 @@ class GitHubCrawler:
 
     async def _fetch_wiki(self, owner: str, repo: str) -> list[dict]:
         data = await self._github_get(f"repos/{owner}/{repo}/wiki")
-        # If wiki is disabled or not found, data will be None or a 404
-        # The wiki API returns pages differently; fallback to scraping
         return []

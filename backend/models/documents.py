@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Text
+from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey
 from backend.database.session import Base
 import datetime
 
@@ -7,7 +7,8 @@ class Document(Base):
     __tablename__ = "documents"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    url = Column(Text, nullable=False, unique=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    url = Column(Text, nullable=False)
     title = Column(String(512), nullable=True)
     raw_html = Column(Text, nullable=True)
     cleaned_text = Column(Text, nullable=True)

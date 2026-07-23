@@ -7,14 +7,14 @@ from backend.services.chunking_service import chunk_sections
 from backend.services.qdrant_service import upsert_chunks, delete_chunks
 
 
-def process_document(url: str, title: str | None, raw_html: str, cleaned_text: str) -> dict:
+def process_document(url: str, title: str | None, raw_html: str, cleaned_text: str, user_id: int) -> dict:
     cleaned = cleaned_text
 
     db = SessionLocal()
     try:
-        doc = db.query(Document).filter_by(url=url).first()
+        doc = db.query(Document).filter_by(url=url, user_id=user_id).first()
         if not doc:
-            doc = Document(url=url, title=title, raw_html=raw_html, cleaned_text=cleaned)
+            doc = Document(url=url, title=title, raw_html=raw_html, cleaned_text=cleaned, user_id=user_id)
             db.add(doc)
             db.flush()
         else:
@@ -29,16 +29,16 @@ def process_document(url: str, title: str | None, raw_html: str, cleaned_text: s
     finally:
         db.close()
 
-    delete_chunks(url)
+    delete_chunks(url, user_id)
     chunks = chunk_sections(cleaned)
     contents = [c["content"] for c in chunks]
     vectors = get_embeddings().embed_documents(contents)
-    upsert_chunks(url, title, chunks, vectors)
+    upsert_chunks(url, title, chunks, vectors, user_id)
 
     return {"document_id": doc.id if doc else None, "chunks": len(chunks)}
 
 
-async def process_crawl_result(url: str, title: str, markdown: str) -> dict:
+async def process_crawl_result(url: str, title: str, markdown: str, user_id: int) -> dict:
     loop = asyncio.get_running_loop()
 
     def _sync_process():
@@ -47,6 +47,7 @@ async def process_crawl_result(url: str, title: str, markdown: str) -> dict:
             title=title,
             raw_html=markdown,
             cleaned_text=markdown,
+            user_id=user_id,
         )
 
     return await loop.run_in_executor(None, _sync_process)

@@ -60,6 +60,7 @@ def upsert_chunks(
     title: str | None,
     chunks: list[dict],
     vectors: list[list[float]],
+    user_id: int,
 ):
     ensure_collection()
     client = get_client()
@@ -76,13 +77,14 @@ def upsert_chunks(
                     "section": chunk["section"],
                     "content": chunk["content"],
                     "source": source,
+                    "user_id": user_id,
                 },
             )
         )
     client.upsert(collection_name=COLLECTION_NAME, points=points)
 
 
-def delete_chunks(url: str):
+def delete_chunks(url: str, user_id: int):
     ensure_collection()
     client = get_client()
     client.delete(
@@ -92,18 +94,30 @@ def delete_chunks(url: str):
                 models.FieldCondition(
                     key="url",
                     match=models.MatchValue(value=url),
-                )
+                ),
+                models.FieldCondition(
+                    key="user_id",
+                    match=models.MatchValue(value=user_id),
+                ),
             ]
         ),
     )
 
 
-def search(query_vector: list[float], limit: int = 10) -> list[dict]:
+def search(query_vector: list[float], user_id: int, limit: int = 10) -> list[dict]:
     ensure_collection()
     client = get_client()
     result = client.query_points(
         collection_name=COLLECTION_NAME,
         query=query_vector,
+        query_filter=models.Filter(
+            must=[
+                models.FieldCondition(
+                    key="user_id",
+                    match=models.MatchValue(value=user_id),
+                )
+            ]
+        ),
         limit=limit,
     )
     points = result.points

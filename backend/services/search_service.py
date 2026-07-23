@@ -27,10 +27,10 @@ def format_sources(results: list[dict]) -> list[dict]:
 
 
 @traceable(run_type="chain", name="search")
-def search(query: str) -> list[dict]:
+def search(query: str, user_id: int) -> list[dict]:
     logger.info("Searching for: %s", query)
     query_vec = get_embeddings().embed_query(query)
-    results = qdrant_search(query_vec, limit=RETRIEVE_K)
+    results = qdrant_search(query_vec, user_id=user_id, limit=RETRIEVE_K)
     if results:
         scores = [r.get("score", 0) for r in results]
         logger.info(

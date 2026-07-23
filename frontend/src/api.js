@@ -1,10 +1,24 @@
-const API_BASE = "http://localhost:8001";
+export const API_BASE = "http://localhost:8001";
+
+function getToken() {
+  return localStorage.getItem("access_token");
+}
 
 async function request(path, options = {}) {
+  const headers = { "Content-Type": "application/json", ...options.headers };
+  const token = getToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...options.headers },
+    headers,
     ...options,
   });
+  if (res.status === 401) {
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("refresh_token");
+    window.location.href = "/login";
+    throw new Error("Unauthorized");
+  }
   if (!res.ok) {
     const err = await res.text();
     throw new Error(err || `HTTP ${res.status}`);
@@ -13,8 +27,9 @@ async function request(path, options = {}) {
 }
 
 export function crawlWebsiteStream(url, onEvent, onDone, onError) {
+  const token = getToken();
   const eventSource = new EventSource(
-    `${API_BASE}/crawl/stream?url=${encodeURIComponent(url)}`
+    `${API_BASE}/crawl/stream?url=${encodeURIComponent(url)}${token ? `&token=${token}` : ""}`
   );
 
   eventSource.onmessage = (e) => {
@@ -44,6 +59,36 @@ export function crawlGitHub(url, token = null) {
     method: "POST",
     body: JSON.stringify({ url, token }),
   });
+}
+
+export function crawlGitHubStream(url, onEvent, onDone, onError, ghToken) {
+  const authToken = getToken();
+  let params = `url=${encodeURIComponent(url)}`;
+  if (authToken) params += `&token=${authToken}`;
+  if (ghToken) params += `&gh_token=${encodeURIComponent(ghToken)}`;
+
+  const eventSource = new EventSource(`${API_BASE}/crawl/github/stream?${params}`);
+
+  eventSource.onmessage = (e) => {
+    try {
+      const event = JSON.parse(e.data);
+      if (event.type === "done") {
+        eventSource.close();
+        onDone(event.results, event.message);
+      } else {
+        onEvent(event);
+      }
+    } catch (err) {
+      console.error("SSE parse error:", err);
+    }
+  };
+
+  eventSource.onerror = (err) => {
+    eventSource.close();
+    onError(err);
+  };
+
+  return () => eventSource.close();
 }
 
 export function listDocuments() {
