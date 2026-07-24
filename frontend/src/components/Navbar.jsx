@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../services/AuthContext";
 
 export default function Navbar() {
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   function handleLogout() {
@@ -24,9 +24,12 @@ export default function Navbar() {
           Ask
         </NavLink>
       </div>
-      <button className="btn logout-btn" onClick={handleLogout}>
-        Logout
-      </button>
+      <div className="nav-right">
+        <span className="nav-user">{user?.username}</span>
+        <button className="btn logout-btn" onClick={handleLogout}>
+          Logout
+        </button>
+      </div>
     </nav>
   );
 }

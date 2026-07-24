@@ -185,7 +185,30 @@ export default function CrawlPage() {
       {result && !loading && (
         <div className="result-box">
           <p><strong>Pages crawled:</strong> {result.length}</p>
-          <pre>{JSON.stringify(result, null, 2)}</pre>
+          <div className="crawl-results">
+            {result.length > 0 && (
+              <table className="result-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Title</th>
+                    <th>URL</th>
+                    <th>Chunks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.map((r, i) => (
+                    <tr key={i}>
+                      <td>{i + 1}</td>
+                      <td>{r.title || "-"}</td>
+                      <td className="cell-url" title={r.url}>{r.url}</td>
+                      <td>{r._processed?.chunks ?? "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         </div>
       )}
     </div>

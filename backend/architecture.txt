@@ -1,44 +1,48 @@
 backend/
-│
 ├── api/
 │   ├── __init__.py
-│   ├── crawl.py            # crawl & document CRUD endpoints
-│   └── ask.py              # search & ask endpoints
+│   ├── auth.py        # JWT register/login/refresh + auth dependency
+│   ├── crawl.py       # website & GitHub crawl (POST + SSE streaming), document CRUD
+│   └── ask.py         # search & ask (RAG) endpoints
+│
+├── auth/
+│   ├── __init__.py
+│   └── jwt.py         # password hashing, JWT create/decode
 │
 ├── crawler/
 │   ├── __init__.py
-│   ├── spider.py           # Scrapy spider for web docs
-│   ├── pipeline.py         # Scrapy pipeline → embedding
-│   ├── items.py            # Scrapy item definition
-│   ├── runner.py           # Reactor setup & crawl runner
-│   └── github.py           # GitHub repo crawler
-│
-├── parser/
-│   ├── __init__.py
-│   ├── html_parser.py      # HTML → cleaned text
-│   └── markdown_parser.py  # Markdown → cleaned text
-│
-├── models/
-│   ├── __init__.py
-│   ├── documents.py        # SQLAlchemy Document + Pydantic models
-│   └── chunk.py            # pgvector Chunk model
-│
-├── services/
-│   ├── __init__.py
-│   ├── search_service.py   # retrieve + rerank pipeline
-│   ├── llm_service.py      # LLM answer generation
-│   ├── embedding_service.py# document → chunks → vectors
-│   ├── chunking_service.py # text splitting & section extraction
-│   ├── qdrant_service.py   # Qdrant vector DB operations
-│   └── reranker.py         # cross-encoder reranking
+│   ├── runner.py      # crawl4ai web crawl with LLM page filter
+│   └── github.py      # GitHub repo crawler with streaming + LLM filter
 │
 ├── database/
 │   ├── __init__.py
-│   └── session.py          # SQLAlchemy engine & session
+│   └── session.py     # SQLAlchemy engine, session factory, migration
 │
 ├── embedding/
 │   ├── __init__.py
-│   └── embedding.py        # HuggingFace embeddings model
+│   └── embedding.py   # HuggingFace embeddings (all-MiniLM-L6-v2)
+│
+├── models/
+│   ├── __init__.py
+│   ├── documents.py   # SQLAlchemy Document model (per-user)
+│   └── user.py        # SQLAlchemy User model
+│
+├── parser/
+│   ├── __init__.py
+│   └── markdown_parser.py  # Markdown→cleaned text extraction
+│
+├── services/
+│   ├── __init__.py
+│   ├── search_service.py   # Qdrant retrieve + cross-encoder rerank pipeline
+│   ├── llm_service.py      # Groq LLM answer generation (RAG)
+│   ├── filter_service.py   # LLM-based relevance filter for crawled pages
+│   ├── embedding_service.py# document → chunks → vectors → Qdrant
+│   ├── chunking_service.py # text splitting, section extraction, table handling
+│   ├── qdrant_service.py   # Qdrant vector DB client (search/upsert/delete)
+│   ├── reranker.py         # Cross-Encoder reranking (ms-marco-MiniLM)
+│   ├── document_service.py # Document CRUD filtered by user
+│   ├── crawler_service.py  # llms.txt discovery
+│   └── github_service.py   # GitHub crawl orchestrator
 │
 ├── tests/
 │   ├── test_app.py
@@ -46,4 +50,4 @@ backend/
 │   └── test_github_crawler.py
 │
 ├── __init__.py
-└── main.py                 # FastAPI app entry
+└── main.py                 # FastAPI app entry, CORS, router registration

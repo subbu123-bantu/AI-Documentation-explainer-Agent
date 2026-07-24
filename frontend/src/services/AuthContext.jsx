@@ -7,14 +7,16 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const storeTokens = (access, refresh) => {
+  const storeTokens = (access, refresh, username) => {
     localStorage.setItem("access_token", access);
     localStorage.setItem("refresh_token", refresh);
+    if (username) localStorage.setItem("username", username);
   };
 
   const clearTokens = () => {
     localStorage.removeItem("access_token");
     localStorage.removeItem("refresh_token");
+    localStorage.removeItem("username");
     setUser(null);
   };
 
@@ -53,7 +55,7 @@ export function AuthProvider({ children }) {
       throw new Error(err || "Login failed");
     }
     const data = await res.json();
-    storeTokens(data.access_token, data.refresh_token);
+    storeTokens(data.access_token, data.refresh_token, username);
     setUser({ username });
     return data;
   };
@@ -69,7 +71,7 @@ export function AuthProvider({ children }) {
       throw new Error(err || "Registration failed");
     }
     const data = await res.json();
-    storeTokens(data.access_token, data.refresh_token);
+    storeTokens(data.access_token, data.refresh_token, username);
     setUser({ username });
     return data;
   };
@@ -81,7 +83,8 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const token = getAccessToken();
     if (token) {
-      setUser({ username: "User" });
+      const username = localStorage.getItem("username") || "User";
+      setUser({ username });
     }
     setLoading(false);
   }, []);

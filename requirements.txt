@@ -35,6 +35,7 @@ pydantic
 # ==========================
 python-jose[cryptography]
 passlib[bcrypt]
+bcrypt<4.1
 
 # ==========================
 # LangChain Ecosystem (what we use directly)
@@ -54,3 +55,8 @@ langsmith
 # ==========================
 pytest
 pytest-asyncio
+
+# ==========================
+# Reranker
+# ==========================
+sentence-transformers

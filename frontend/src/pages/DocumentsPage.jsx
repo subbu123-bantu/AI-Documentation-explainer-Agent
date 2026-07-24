@@ -29,7 +29,7 @@ export default function DocumentsPage() {
 
   return (
     <div className="page">
-      <h1>Documents</h1>
+      <h1>Documents {!loading && <span className="count">({docs.length})</span>}</h1>
 
       {docs.length === 0 && <p className="empty">No documents indexed yet.</p>}
 
