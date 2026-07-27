@@ -13,9 +13,15 @@ services:
     env_file:
       - .env
 
+    environment:
+      DATABASE_URL: postgresql://postgres:SUBBUrock%40123@postgres:5432/docagent
+      QDRANT_HOST: qdrant
+      SEAWEEDFS_FILER_URL: http://seaweedfs_filer:8888
+
     depends_on:
       - qdrant
       - postgres
+      - seaweedfs_filer
 
   qdrant:
     image: qdrant/qdrant:latest
@@ -40,6 +46,38 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  seaweedfs_master:
+    image: chrislusf/seaweedfs:latest
+    container_name: seaweedfs-master
+    command: master -ip=seaweedfs_master
+    ports:
+      - "9333:9333"
+    volumes:
+      - seaweedfs_data:/data
+
+  seaweedfs_volume:
+    image: chrislusf/seaweedfs:latest
+    container_name: seaweedfs-volume
+    command: volume -mserver=seaweedfs_master:9333 -port=8080 -ip=seaweedfs_volume
+    ports:
+      - "8080:8080"
+    volumes:
+      - seaweedfs_data:/data
+    depends_on:
+      - seaweedfs_master
+
+  seaweedfs_filer:
+    image: chrislusf/seaweedfs:latest
+    container_name: seaweedfs-filer
+    command: filer -master=seaweedfs_master:9333 -ip=seaweedfs_filer
+    ports:
+      - "8888:8888"
+    volumes:
+      - seaweedfs_data:/data
+    depends_on:
+      - seaweedfs_master
+
 volumes:
   qdrant_storage:
   pgdata:
+  seaweedfs_data:

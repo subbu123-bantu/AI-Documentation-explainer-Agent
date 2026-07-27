@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session
-from backend.models.documents import Document
+from backend.database.models.document import Document
 
 
 def list_documents(db: Session, user_id: int) -> list[dict]:

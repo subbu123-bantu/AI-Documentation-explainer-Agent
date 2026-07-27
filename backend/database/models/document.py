@@ -1,6 +1,8 @@
-from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey
-from backend.database.session import Base
 import datetime
+
+from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey
+
+from backend.database.base import Base
 
 
 class Document(Base):

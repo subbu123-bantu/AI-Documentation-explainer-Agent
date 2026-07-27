@@ -5,7 +5,8 @@ from typing import Optional
 import httpx
 
 from backend.parser.markdown_parser import extract_text_from_markdown
-from backend.services.filter_service import is_relevant_page
+from backend.crawler.filter_service import is_relevant_page
+from backend.services.embedding_service import process_document
 
 GITHUB_API_BASE = "https://api.github.com"
 
@@ -72,8 +73,6 @@ class GitHubCrawler:
         if total == 0:
             yield {"type": "done", "results": [], "message": "No documentation files found"}
             return
-
-        from backend.services.embedding_service import process_document
 
         processed = []
         for i, item in enumerate(items):

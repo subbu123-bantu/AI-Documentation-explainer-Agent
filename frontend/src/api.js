@@ -91,6 +91,64 @@ export function crawlGitHubStream(url, onEvent, onDone, onError, ghToken) {
   return () => eventSource.close();
 }
 
+export function crawlPdfStream(url, onEvent, onDone, onError) {
+  const token = getToken();
+  const eventSource = new EventSource(
+    `${API_BASE}/crawl/pdf/stream?url=${encodeURIComponent(url)}${token ? `&token=${token}` : ""}`
+  );
+
+  eventSource.onmessage = (e) => {
+    try {
+      const event = JSON.parse(e.data);
+      if (event.type === "done") {
+        eventSource.close();
+        onDone(event.results, event.message);
+      } else {
+        onEvent(event);
+      }
+    } catch (err) {
+      console.error("SSE parse error:", err);
+    }
+  };
+
+  eventSource.onerror = (err) => {
+    eventSource.close();
+    onError(err);
+  };
+
+  return () => eventSource.close();
+}
+
+export async function uploadPdf(file, onProgress) {
+  const token = getToken();
+  const formData = new FormData();
+  formData.append("file", file);
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE}/crawl/pdf/upload`);
+
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) {
+        onProgress(Math.round((e.loaded / e.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(JSON.parse(xhr.responseText));
+      } else {
+        reject(new Error(xhr.responseText || `HTTP ${xhr.status}`));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error("Network error"));
+    xhr.send(formData);
+  });
+}
+
 export function listDocuments() {
   return request("/documents");
 }

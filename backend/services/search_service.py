@@ -9,8 +9,8 @@ logger = logging.getLogger(__name__)
 
 NO_ANSWER = "I couldn't find any relevant information in the indexed documentation to answer your question."
 
-RETRIEVE_K = 10
-RERANK_K = 3
+RETRIEVE_K = 50
+RERANK_K = 5
 
 
 def format_sources(results: list[dict]) -> list[dict]:

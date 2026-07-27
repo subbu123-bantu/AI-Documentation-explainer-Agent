@@ -1,5 +1,7 @@
 import logging
 
+from sentence_transformers import CrossEncoder
+
 logger = logging.getLogger(__name__)
 
 _reranker = None
@@ -9,8 +11,6 @@ def get_reranker():
     global _reranker
     if _reranker is None:
         try:
-            from sentence_transformers import CrossEncoder
-
             _reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-2-v2")
             logger.info("Loaded cross-encoder reranker")
         except Exception as e:

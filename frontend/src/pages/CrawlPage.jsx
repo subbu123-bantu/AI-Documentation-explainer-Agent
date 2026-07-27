@@ -1,15 +1,18 @@
 import { useState, useEffect, useRef } from "react";
-import { crawlWebsiteStream, crawlGitHubStream } from "../api";
+import { crawlWebsiteStream, crawlGitHubStream, crawlPdfStream, uploadPdf } from "../api";
 import { formatTime } from "../services/format";
 
 export default function CrawlPage() {
   const [tab, setTab] = useState("website");
   const [url, setUrl] = useState("");
+  const [file, setFile] = useState(null);
+  const [isPdfUpload, setIsPdfUpload] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [logs, setLogs] = useState([]);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
+  const [uploadProgress, setUploadProgress] = useState(0);
   const cancelRef = useRef(null);
   const logEndRef = useRef(null);
 
@@ -28,6 +31,56 @@ export default function CrawlPage() {
     setResult(null);
     setLogs([]);
     setProgress({ current: 0, total: 0 });
+
+    if (tab === "pdf") {
+      if (isPdfUpload && file) {
+        addLog("info", `Uploading ${file.name}...`);
+        try {
+          const res = await uploadPdf(file, (pct) => setUploadProgress(pct));
+          addLog("success", `Uploaded to ${res.url}`);
+          addLog("success", `Indexed: ${res.title} (${res._processed?.chunks ?? "?"} chunks)`);
+          setResult([res]);
+          addLog("done", "PDF indexed successfully");
+        } catch (err) {
+          setError(err.message);
+          addLog("error", err.message);
+        }
+        setLoading(false);
+        return;
+      }
+
+      cancelRef.current = crawlPdfStream(
+        url,
+        (event) => {
+          switch (event.type) {
+            case "discovering":
+            case "info":
+              addLog("info", event.message);
+              break;
+            case "processed":
+              addLog("success", `Indexed: ${event.title || event.url} (${event.chunks} chunks)`);
+              break;
+            case "error":
+              addLog("error", `Failed: ${event.url || url} — ${event.error}`);
+              break;
+            default:
+              if (event.message) addLog("info", event.message);
+              break;
+          }
+        },
+        (results, message) => {
+          setResult(results);
+          addLog("done", message || "PDF crawl complete");
+          setLoading(false);
+        },
+        (err) => {
+          setError("Connection lost. Check server logs.");
+          addLog("error", "Stream connection closed unexpectedly");
+          setLoading(false);
+        }
+      );
+      return;
+    }
 
     if (tab === "github") {
       cancelRef.current = crawlGitHubStream(
@@ -138,30 +191,74 @@ export default function CrawlPage() {
         >
           GitHub Repo
         </button>
+        <button
+          className={`tab ${tab === "pdf" ? "active" : ""}`}
+          onClick={() => setTab("pdf")}
+        >
+          PDF
+        </button>
       </div>
 
-      <form onSubmit={handleSubmit}>
-        <div className="field">
-          <label>URL</label>
-          <input
-            type="url"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder={
-              tab === "website"
-                ? "https://example.com/docs"
-                : "https://github.com/user/repo"
-            }
-            required
-          />
+      {tab === "pdf" && (
+        <div className="sub-tabs">
+          <button
+            className={`tab sub-tab ${!isPdfUpload ? "active" : ""}`}
+            onClick={() => { setIsPdfUpload(false); setUrl(""); setFile(null); }}
+          >
+            From URL
+          </button>
+          <button
+            className={`tab sub-tab ${isPdfUpload ? "active" : ""}`}
+            onClick={() => { setIsPdfUpload(true); setUrl(""); setFile(null); }}
+          >
+            Upload File
+          </button>
         </div>
+      )}
+
+      <form onSubmit={handleSubmit}>
+        {tab === "pdf" && isPdfUpload ? (
+          <div className="field">
+            <label>PDF File</label>
+            <input
+              type="file"
+              accept=".pdf"
+              onChange={(e) => setFile(e.target.files[0] || null)}
+              required
+            />
+          </div>
+        ) : (
+          <div className="field">
+            <label>URL</label>
+            <input
+              type="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder={
+                tab === "website"
+                  ? "https://example.com/docs"
+                  : tab === "github"
+                  ? "https://github.com/user/repo"
+                  : "https://example.com/document.pdf"
+              }
+              required
+            />
+          </div>
+        )}
 
         <button type="submit" className="btn primary" disabled={loading}>
-          {loading ? "Crawling..." : "Start Crawl"}
+          {loading ? "Processing..." : "Start Crawl"}
         </button>
       </form>
 
-      {loading && progress.total > 0 && (
+      {loading && uploadProgress > 0 && isPdfUpload && (
+        <div className="progress-bar-wrap">
+          <div className="progress-bar-inner" style={{ width: `${uploadProgress}%` }} />
+          <span className="progress-label">Uploading: {uploadProgress}%</span>
+        </div>
+      )}
+
+      {loading && progress.total > 0 && !isPdfUpload && (
         <div className="progress-bar-wrap">
           <div className="progress-bar-inner" style={{ width: `${(progress.current / progress.total) * 100}%` }} />
           <span className="progress-label">{progress.current} / {progress.total}</span>

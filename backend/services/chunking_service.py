@@ -93,10 +93,6 @@ def _split_content(content: str, heading: str, tables: list[str]) -> list[dict]:
     return chunks
 
 
-def chunk_text(text: str) -> list[str]:
-    return _splitter.split_text(text)
-
-
 def chunk_sections(text: str) -> list[dict]:
     sections = extract_sections(text)
     chunks = []

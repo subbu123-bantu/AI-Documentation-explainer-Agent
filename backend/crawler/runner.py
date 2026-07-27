@@ -5,7 +5,7 @@ from crawl4ai.deep_crawling import BFSDeepCrawlStrategy
 
 from backend.services.embedding_service import process_crawl_result
 from backend.services.crawler_service import discover_pages_from_llms, MAX_PAGES
-from backend.services.filter_service import is_relevant_page
+from backend.crawler.filter_service import is_relevant_page
 
 logger = logging.getLogger(__name__)
 

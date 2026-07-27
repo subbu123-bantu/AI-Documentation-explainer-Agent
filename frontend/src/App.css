@@ -132,6 +132,40 @@ form {
   letter-spacing: 0.5px;
 }
 
+.sub-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.sub-tab {
+  flex: 0 1 auto;
+  padding: 6px 14px;
+  font-size: 0.8rem;
+}
+
+.field input[type="file"] {
+  padding: 8px 0;
+  color: #e2e8f0;
+  font-size: 0.9rem;
+}
+
+.field input[type="file"]::file-selector-button {
+  padding: 6px 14px;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  background: #334155;
+  color: #e2e8f0;
+  font-size: 0.85rem;
+  cursor: pointer;
+  margin-right: 10px;
+  transition: background 0.15s;
+}
+
+.field input[type="file"]::file-selector-button:hover {
+  background: #475569;
+}
+
 .field input[type="url"],
 .field input[type="text"] {
   padding: 10px 12px;

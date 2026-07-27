@@ -82,12 +82,32 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const token = getAccessToken();
-    if (token) {
-      const username = localStorage.getItem("username") || "User";
-      setUser({ username });
+    if (!token) {
+      setLoading(false);
+      return;
     }
-    setLoading(false);
-  }, []);
+
+    try {
+      const payload = JSON.parse(atob(token.split(".")[1]));
+      const exp = payload.exp * 1000;
+      if (Date.now() < exp) {
+        setUser({ username: localStorage.getItem("username") || "User" });
+        setLoading(false);
+        return;
+      }
+    } catch {
+      // malformed token — fall through to refresh attempt
+    }
+
+    refreshToken().then((newToken) => {
+      if (newToken) {
+        setUser({ username: localStorage.getItem("username") || "User" });
+      } else {
+        clearTokens();
+      }
+      setLoading(false);
+    });
+  }, [refreshToken]);
 
   return (
     <AuthContext.Provider value={{ user, loading, login, register, logout, getAccessToken, refreshToken }}>
