@@ -1,3 +1,4 @@
+import asyncio
 import os
 from urllib.parse import urlparse
 from typing import Optional
@@ -45,23 +46,27 @@ class GitHubCrawler:
         yield {"type": "discovering", "message": f"Discovering files in {owner}/{repo}..."}
 
         items: list[dict] = []
+        seen_urls: set[str] = set()
 
         readme = await self._fetch_readme(owner, repo)
         if readme:
             items.append(readme)
+            seen_urls.add(readme["url"])
             yield {"type": "info", "message": f"Found README: {readme['title']}"}
 
-        search_path = subpath or "docs"
-        doc_files = await self._fetch_directory(owner, repo, search_path)
+        doc_files = await self._fetch_directory(owner, repo, subpath or "")
         for f in doc_files:
-            items.append(f)
-        if doc_files:
-            yield {"type": "info", "message": f"Found {len(doc_files)} file(s) in {search_path}/"}
+            if f["url"] not in seen_urls:
+                items.append(f)
+                seen_urls.add(f["url"])
+        yield {"type": "info", "message": f"Found {len(doc_files):,} documentation file(s) in the repository"}
 
         try:
             wiki_pages = await self._fetch_wiki(owner, repo)
             for w in wiki_pages:
-                items.append(w)
+                if w["url"] not in seen_urls:
+                    items.append(w)
+                    seen_urls.add(w["url"])
             if wiki_pages:
                 yield {"type": "info", "message": f"Found {len(wiki_pages)} wiki page(s)"}
         except Exception:
@@ -83,12 +88,10 @@ class GitHubCrawler:
                 continue
 
             try:
-                result = process_document(
-                    url=item["url"],
-                    title=item["title"],
-                    raw_html=item["content"],
-                    cleaned_text=item.get("cleaned_text"),
-                    user_id=self.user_id,
+                result = await asyncio.get_running_loop().run_in_executor(
+                    None, process_document,
+                    item["url"], item["title"], item["content"],
+                    item.get("cleaned_text"), self.user_id,
                 )
                 item["_processed"] = result
                 processed.append(item)
@@ -151,7 +154,10 @@ class GitHubCrawler:
         if not raw:
             return None
 
-        cleaned = extract_text_from_markdown(raw)
+        if self._is_markdown_file(name):
+            cleaned = extract_text_from_markdown(raw)
+        else:
+            cleaned = raw
 
         return {
             "url": data.get("html_url", f"https://github.com/{owner}/{repo}/blob/main/{data.get('path', '')}"),
@@ -160,12 +166,28 @@ class GitHubCrawler:
             "cleaned_text": cleaned,
         }
 
+    def _is_markdown_file(self, name: str) -> bool:
+        return name.lower().endswith((".md", ".mdx", ".markdown", ".rst"))
+
     def _is_doc_file(self, name: str) -> bool:
         doc_extensions = (".md", ".mdx", ".rst", ".txt", ".markdown")
-        skip_patterns = (".github", "node_modules", "__pycache__", ".git")
+        code_extensions = (
+            ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".rs", ".rb",
+            ".php", ".c", ".cpp", ".h", ".hpp", ".cs", ".swift", ".kt", ".scala",
+            ".sh", ".bash", ".zsh", ".yml", ".yaml", ".json", ".xml", ".toml",
+            ".cfg", ".ini", ".conf", ".sql", ".css", ".scss", ".less", ".html",
+            ".vue", ".svelte", ".dockerfile", ".makefile",
+        )
+        skip_patterns = (
+            ".github", "node_modules", "__pycache__", ".git",
+            ".venv", "venv", ".env", "dist", "build", ".next",
+            "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
+        )
+        ext = f".{name.lower().rsplit('.', 1)[-1]}" if "." in name else f".{name.lower()}"
         return (
-            name.lower().endswith(doc_extensions)
+            (ext in doc_extensions or ext in code_extensions)
             and not any(p in name for p in skip_patterns)
+            and not name.startswith(".")
         )
 
     async def _fetch_directory(self, owner: str, repo: str, path: str) -> list[dict]:
@@ -189,4 +211,27 @@ class GitHubCrawler:
 
     async def _fetch_wiki(self, owner: str, repo: str) -> list[dict]:
         data = await self._github_get(f"repos/{owner}/{repo}/wiki")
-        return []
+        if not data or not isinstance(data, list):
+            return []
+
+        results = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("name", "")
+            if not self._is_doc_file(name):
+                continue
+            download_url = item.get("download_url")
+            if not download_url:
+                continue
+            raw = await self._github_get_raw(download_url)
+            if not raw:
+                continue
+            cleaned = extract_text_from_markdown(raw)
+            results.append({
+                "url": item.get("html_url", f"https://github.com/{owner}/{repo}/wiki/{name}"),
+                "title": name,
+                "content": raw,
+                "cleaned_text": cleaned,
+            })
+        return results

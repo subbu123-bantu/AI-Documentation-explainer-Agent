@@ -17,10 +17,11 @@ def format_sources(results: list[dict]) -> list[dict]:
     return [
         {
             "number": i + 1,
-            "title": r["title"],
-            "url": r["url"],
-            "section": r["section"],
-            "source": r["source"],
+            "title": r.get("title", ""),
+            "url": r.get("url", ""),
+            "section": r.get("section", ""),
+            "source": r.get("source", ""),
+            "score": r.get("rerank_score", r.get("score", 0)),
         }
         for i, r in enumerate(results)
     ]

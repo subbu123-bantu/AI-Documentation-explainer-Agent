@@ -101,6 +101,6 @@ def chunk_sections(text: str) -> list[dict]:
         content = section["content"]
         if not content.strip():
             continue
-        combined = f"# {heading}\n\n{content}" if heading != "Introduction" else content
+        combined = f"# {heading}\n\n{content}"
         chunks.extend(_split_content(combined, heading, []))
     return chunks

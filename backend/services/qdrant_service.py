@@ -62,6 +62,8 @@ def upsert_chunks(
     vectors: list[list[float]],
     user_id: int,
 ):
+    if not chunks or not vectors:
+        return
     ensure_collection()
     client = get_client()
     source = _extract_source(url)

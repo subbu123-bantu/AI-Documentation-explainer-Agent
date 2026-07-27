@@ -5,11 +5,13 @@ import re
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 from langchain_groq import ChatGroq
 
+from backend.services.search_service import NO_ANSWER
+
 logger = logging.getLogger(__name__)
 
 _model = ChatGroq(
     model="llama-3.1-8b-instant",
-    temperature=0.3,
+    temperature=0,
     max_tokens=1024,
     api_key=os.getenv("GROQ_API_KEY"),
 )
@@ -37,10 +39,7 @@ def _is_low_quality(context: list[dict]) -> bool:
 
 async def ask(question: str, context: list[dict], history: list[dict] | None = None) -> str:
     if _is_low_quality(context):
-        return (
-            "I couldn't find any relevant information in the indexed "
-            "documentation to answer your question."
-        )
+        return NO_ANSWER
 
     numbered_context = "\n\n".join(
         f"<source id=\"{i+1}\">\n"
@@ -59,8 +58,8 @@ async def ask(question: str, context: list[dict], history: list[dict] | None = N
                 "You are a documentation assistant. Answer the user's question "
                 "using ONLY the context provided below.\n\n"
                 "RULES:\n"
-                "- If the context does not contain the answer, say: "
-                "\"I couldn't find any relevant information...\" "
+                "- If the context does not contain the answer, say exactly: "
+                f"\"{NO_ANSWER}\" "
                 "Do NOT make up or guess any information.\n"
                 "- Cite sources inline using the format "
                 "**[Document Name — Source N]** where Document Name is the "
@@ -95,10 +94,7 @@ async def ask(question: str, context: list[dict], history: list[dict] | None = N
     answer = response.content.strip()
 
     if not answer or _is_refusal(answer):
-        return (
-            "I couldn't find any relevant information in the indexed "
-            "documentation to answer your question."
-        )
+        return NO_ANSWER
 
     return answer
 
@@ -110,4 +106,4 @@ def _is_refusal(answer: str) -> bool:
         r"(?i)(?:the provided context|the context above) (?:does not|doesn't) (?:contain|include|have)",
         r"(?i)^(?:sorry|unfortunately)[,\s]",
     ]
-    return any(re.search(p, answer) for p in patterns)
+    return answer == NO_ANSWER or any(re.search(p, answer) for p in patterns)

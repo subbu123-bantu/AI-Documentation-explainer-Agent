@@ -1,4 +1,5 @@
 import json
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File
 from fastapi.responses import StreamingResponse
@@ -15,11 +16,19 @@ from backend.auth.deps import get_current_user, resolve_user_from_token
 
 router = APIRouter()
 
+GITHUB_DOMAINS = ("github.com", "raw.githubusercontent.com")
+
+
+def _is_github_url(url: str) -> bool:
+    return urlparse(url).hostname in GITHUB_DOMAINS
+
 
 @router.post("/crawl")
 @traceable(run_type="chain", name="crawl_endpoint")
 async def crawl(request: CrawlRequest, user=Depends(get_current_user)):
     try:
+        if _is_github_url(request.url):
+            return await crawl_github(request.url, user_id=user.id)
         return await run_crawl(request.url, user.id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -31,8 +40,12 @@ async def crawl_stream(url: str = Query(...), token: str | None = Query(None)):
     current_user = resolve_user_from_token(token)
 
     async def event_generator():
-        async for event in _crawl_stream(url, user_id=current_user.id):
-            yield f"data: {json.dumps(event)}\n\n"
+        if _is_github_url(url):
+            async for event in crawl_github_stream(url, user_id=current_user.id):
+                yield f"data: {json.dumps(event)}\n\n"
+        else:
+            async for event in _crawl_stream(url, user_id=current_user.id):
+                yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 

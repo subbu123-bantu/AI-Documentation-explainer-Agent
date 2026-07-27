@@ -12,16 +12,18 @@ services:
 
     env_file:
       - .env
-
     environment:
-      DATABASE_URL: postgresql://postgres:SUBBUrock%40123@postgres:5432/docagent
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/docagent
       QDRANT_HOST: qdrant
       SEAWEEDFS_FILER_URL: http://seaweedfs_filer:8888
 
     depends_on:
-      - qdrant
-      - postgres
-      - seaweedfs_filer
+      qdrant:
+        condition: service_started
+      postgres:
+        condition: service_started
+      seaweedfs_filer:
+        condition: service_started
 
   qdrant:
     image: qdrant/qdrant:latest
@@ -37,10 +39,12 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     container_name: doc-agent-db
+    env_file:
+      - .env
     environment:
       POSTGRES_DB: docagent
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: SUBBUrock@123
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
       - "5433:5432"
     volumes:

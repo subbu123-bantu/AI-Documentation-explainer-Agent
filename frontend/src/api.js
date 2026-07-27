@@ -163,3 +163,10 @@ export function askQuestion(query, history = []) {
     body: JSON.stringify({ query, history }),
   });
 }
+
+export function searchDocuments(query) {
+  return request("/search", {
+    method: "POST",
+    body: JSON.stringify({ query }),
+  });
+}

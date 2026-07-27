@@ -41,3 +41,7 @@ class Message(BaseModel):
 class QueryRequest(BaseModel):
     query: str
     history: list[Message] = []
+
+
+class SearchRequest(BaseModel):
+    query: str

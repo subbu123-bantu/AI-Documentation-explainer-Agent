@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from langsmith import traceable
 
-from backend.database.models.schemas import QueryRequest
+from backend.database.models.schemas import QueryRequest, SearchRequest
 from backend.services.search_service import search, format_sources, NO_ANSWER
 from backend.services.llm_service import ask
 from backend.auth.deps import get_current_user
@@ -24,3 +24,11 @@ async def ask_endpoint(req: QueryRequest, user=Depends(get_current_user)):
         return {"answer": answer, "sources": []}
 
     return {"answer": answer, "sources": sources}
+
+
+@router.post("/search")
+@traceable(run_type="chain", name="search_endpoint")
+def search_endpoint(req: SearchRequest, user=Depends(get_current_user)):
+    results = search(req.query, user.id)
+    sources = format_sources(results) if results else []
+    return {"results": sources}

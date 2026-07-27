@@ -31,9 +31,10 @@ def process_document(url: str, title: str | None, raw_html: str, cleaned_text: s
 
     delete_chunks(url, user_id)
     chunks = chunk_sections(cleaned)
-    contents = [c["content"] for c in chunks]
-    vectors = get_embeddings().embed_documents(contents)
-    upsert_chunks(url, title, chunks, vectors, user_id)
+    if chunks:
+        contents = [c["content"] for c in chunks]
+        vectors = get_embeddings().embed_documents(contents)
+        upsert_chunks(url, title, chunks, vectors, user_id)
 
     return {"document_id": doc.id if doc else None, "chunks": len(chunks)}
 

@@ -1,4 +1,4 @@
-import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey
 
@@ -14,4 +14,4 @@ class Document(Base):
     title = Column(String(512), nullable=True)
     raw_html = Column(Text, nullable=True)
     cleaned_text = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))

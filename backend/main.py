@@ -1,5 +1,6 @@
 import logging
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -24,7 +25,15 @@ if os.getenv("LANGSMITH_API_KEY"):
 else:
     logger.info("LangSmith API key not set — tracing disabled")
 
-app = FastAPI(title="Documentation AI")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    logger.info("Database tables created")
+    yield
+
+
+app = FastAPI(title="Documentation AI", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -36,12 +45,6 @@ app.add_middleware(
 app.include_router(crawl_router)
 app.include_router(ask_router)
 app.include_router(auth_router)
-
-
-@app.on_event("startup")
-def on_startup():
-    init_db()
-    logger.info("Database tables created")
 
 
 @app.get("/")
