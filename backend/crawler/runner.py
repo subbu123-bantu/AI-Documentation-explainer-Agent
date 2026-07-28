@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 async def crawl(url: str, user_id: int) -> list[dict]:
     results: list[dict] = []
     async for _ in _crawl_stream(url, results, user_id):
-        pass
+        ...
     return results
 
 

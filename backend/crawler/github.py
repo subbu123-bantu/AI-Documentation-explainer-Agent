@@ -1,9 +1,12 @@
 import asyncio
+import logging
 import os
 from urllib.parse import urlparse
 from typing import Optional
 
 import httpx
+
+logger = logging.getLogger(__name__)
 
 from backend.parser.markdown_parser import extract_text_from_markdown
 from backend.crawler.filter_service import is_relevant_page
@@ -16,9 +19,22 @@ class GitHubCrawler:
     def __init__(self, token: Optional[str] = None, user_id: int | None = None):
         self.token = token or os.getenv("GITHUB_TOKEN")
         self.user_id = user_id
+        self.branch: str | None = None
+        self._client: httpx.AsyncClient | None = None
         self.headers = {"Accept": "application/vnd.github.v3+json"}
         if self.token:
             self.headers["Authorization"] = f"Bearer {self.token}"
+
+    @property
+    def client(self) -> httpx.AsyncClient:
+        if self._client is None:
+            self._client = httpx.AsyncClient(headers=self.headers, timeout=30)
+        return self._client
+
+    async def close(self):
+        if self._client:
+            await self._client.aclose()
+            self._client = None
 
     def _parse_url(self, url: str) -> tuple[str, str, str | None]:
         path = urlparse(url).path.strip("/")
@@ -27,23 +43,33 @@ class GitHubCrawler:
         owner = parts[0]
         repo = parts[1].replace(".git", "") if len(parts) > 1 else ""
 
+        branch = None
         subpath = None
         if len(parts) > 3 and parts[2] in ("tree", "blob"):
-            subpath = "/".join(parts[4:])
+            branch = parts[3]
+            subpath = "/".join(parts[4:]) if len(parts) > 4 else None
 
+        self.branch = branch
         return owner, repo, subpath
+
+    def _ref_params(self) -> dict:
+        return {"ref": self.branch} if self.branch else {}
 
     async def crawl(self, url: str) -> list[dict]:
         results: list[dict] = []
-        async for event in self.crawl_stream(url):
-            if event["type"] == "processed":
-                results.append(event)
+        try:
+            async for event in self.crawl_stream(url):
+                if event["type"] == "processed":
+                    results.append(event)
+        finally:
+            await self.close()
         return results
 
     async def crawl_stream(self, url: str):
         owner, repo, subpath = self._parse_url(url)
+        branch_label = f" (branch: {self.branch})" if self.branch else ""
 
-        yield {"type": "discovering", "message": f"Discovering files in {owner}/{repo}..."}
+        yield {"type": "discovering", "message": f"Discovering files in {owner}/{repo}{branch_label}..."}
 
         items: list[dict] = []
         seen_urls: set[str] = set()
@@ -69,8 +95,8 @@ class GitHubCrawler:
                     seen_urls.add(w["url"])
             if wiki_pages:
                 yield {"type": "info", "message": f"Found {len(wiki_pages)} wiki page(s)"}
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("Wiki fetch failed: %s", e)
 
         total = len(items)
         yield {"type": "discovered", "count": total, "message": f"Found {total} file(s) total"}
@@ -111,21 +137,25 @@ class GitHubCrawler:
         yield {"type": "done", "results": processed, "message": f"Processed {len(processed)} file(s)"}
 
     async def _github_get(self, endpoint: str) -> dict | list | None:
-        url = f"{GITHUB_API_BASE}/{endpoint.lstrip('/')}"
-        async with httpx.AsyncClient() as client:
-            resp = await client.get(url, headers=self.headers, timeout=30)
-            if resp.status_code == 404:
+        try:
+            url = f"{GITHUB_API_BASE}/{endpoint.lstrip('/')}"
+            resp = await self.client.get(url, params=self._ref_params())
+            if resp.status_code in (404, 403):
                 return None
             resp.raise_for_status()
             return resp.json()
+        except Exception:
+            return None
 
     async def _github_get_raw(self, url: str) -> str | None:
-        async with httpx.AsyncClient() as client:
-            resp = await client.get(url, headers=self.headers, timeout=30)
-            if resp.status_code == 404:
+        try:
+            resp = await self.client.get(url)
+            if resp.status_code in (404, 403):
                 return None
             resp.raise_for_status()
             return resp.text
+        except Exception:
+            return None
 
     async def _fetch_readme(self, owner: str, repo: str) -> dict | None:
         data = await self._github_get(f"repos/{owner}/{repo}/readme")
@@ -133,12 +163,10 @@ class GitHubCrawler:
             return None
         return await self._process_github_file(owner, repo, data)
 
-    async def _fetch_file(self, owner: str, repo: str, path: str, branch: str = "main") -> dict | None:
+    async def _fetch_file(self, owner: str, repo: str, path: str) -> dict | None:
         data = await self._github_get(f"repos/{owner}/{repo}/contents/{path}")
         if not data or not isinstance(data, dict):
-            data = await self._github_get(f"repos/{owner}/{repo}/contents/{path}?ref={branch}")
-            if not data or not isinstance(data, dict):
-                return None
+            return None
         return await self._process_github_file(owner, repo, data)
 
     async def _process_github_file(self, owner: str, repo: str, data: dict) -> dict | None:
@@ -159,8 +187,9 @@ class GitHubCrawler:
         else:
             cleaned = raw
 
+        branch = self.branch or "main"
         return {
-            "url": data.get("html_url", f"https://github.com/{owner}/{repo}/blob/main/{data.get('path', '')}"),
+            "url": data.get("html_url", f"https://github.com/{owner}/{repo}/blob/{branch}/{data.get('path', '')}"),
             "title": name,
             "content": raw,
             "cleaned_text": cleaned,
@@ -191,7 +220,11 @@ class GitHubCrawler:
         )
 
     async def _fetch_directory(self, owner: str, repo: str, path: str) -> list[dict]:
-        data = await self._github_get(f"repos/{owner}/{repo}/contents/{path}")
+        try:
+            data = await self._github_get(f"repos/{owner}/{repo}/contents/{path}")
+        except Exception:
+            return []
+
         if not data or not isinstance(data, list):
             return []
 
@@ -199,13 +232,16 @@ class GitHubCrawler:
         for item in data:
             if not isinstance(item, dict):
                 continue
-            if item.get("type") == "file":
-                file_data = await self._process_github_file(owner, repo, item)
-                if file_data:
-                    results.append(file_data)
-            elif item.get("type") == "dir":
-                nested = await self._fetch_directory(owner, repo, item["path"])
-                results.extend(nested)
+            try:
+                if item.get("type") == "file":
+                    file_data = await self._process_github_file(owner, repo, item)
+                    if file_data:
+                        results.append(file_data)
+                elif item.get("type") == "dir":
+                    nested = await self._fetch_directory(owner, repo, item["path"])
+                    results.extend(nested)
+            except Exception:
+                continue
 
         return results
 

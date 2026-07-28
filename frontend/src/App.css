@@ -336,10 +336,9 @@ form {
 }
 
 .doc-layout {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-direction: column;
   gap: 20px;
-  min-height: 450px;
 }
 
 .doc-list {
@@ -821,6 +820,17 @@ form {
   font-size: 0.65rem;
   color: #3b4a6b;
   font-variant-numeric: tabular-nums;
+}
+
+/* ─── Info banner ─── */
+.info-banner {
+  padding: 10px 14px;
+  margin-bottom: 20px;
+  border-radius: 8px;
+  background: rgba(124, 58, 237, 0.06);
+  border: 1px solid rgba(124, 58, 237, 0.1);
+  color: #94a3b8;
+  font-size: 0.85rem;
 }
 
 /* ─── Auth ─── */

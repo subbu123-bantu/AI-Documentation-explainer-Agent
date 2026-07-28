@@ -1,7 +1,10 @@
+import logging
 import re
 from urllib.parse import urlparse
 
 import httpx
+
+logger = logging.getLogger(__name__)
 
 LLMS_LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 MAX_PAGES = 300
@@ -25,7 +28,6 @@ async def discover_pages_from_llms(url: str) -> set[str]:
                     parsed = urlparse(page_url)
                     if not parsed.hostname or parsed.hostname == hostname:
                         pages.add(page_url)
-        except Exception:
-            pass
-
+        except Exception as e:
+            logger.warning("Failed to fetch llms.txt from %s: %s", llms_url, e)
     return pages

@@ -9,15 +9,19 @@ def list_documents(db: Session, user_id: int) -> list[dict]:
         .order_by(Document.id.desc())
         .all()
     )
-    return [
-        {
+    seen_urls: set[str] = set()
+    result: list[dict] = []
+    for d in docs:
+        if d.url in seen_urls:
+            continue
+        seen_urls.add(d.url)
+        result.append({
             "id": d.id,
             "url": d.url,
             "title": d.title,
             "created_at": d.created_at,
-        }
-        for d in docs
-    ]
+        })
+    return result
 
 
 def get_document(doc_id: int, db: Session, user_id: int) -> dict | None:

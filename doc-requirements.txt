@@ -1,0 +1,247 @@
+================================================================================
+ DOC-AGENT — COMPLETE PROJECT REQUIREMENTS
+================================================================================
+
+A documentation assistant that crawls, indexes, and answers questions
+from documentation websites, GitHub repos, and PDFs.
+
+================================================================================
+1. SYSTEM REQUIREMENTS
+================================================================================
+
+Runtime:
+  - Python 3.12+
+  - Node.js 18+ (for frontend build)
+  - Docker & Docker Compose (recommended for infra services)
+
+Hardware (minimum):
+  - 4 GB RAM (8 GB recommended for sentence-transformers)
+  - 2 CPU cores
+  - 10 GB free disk space
+
+================================================================================
+2. BACKEND — PYTHON DEPENDENCIES
+================================================================================
+
+File: requirements.txt
+
+Web Framework:
+  fastapi, uvicorn[standard], python-multipart, pydantic
+
+Database:
+  sqlalchemy, psycopg2-binary
+
+Vector DB:
+  qdrant-client
+
+Web Crawling:
+  crawl4ai, beautifulsoup4, lxml, httpx, playwright
+
+Authentication:
+  python-jose[cryptography], passlib[bcrypt], bcrypt<4.1
+
+LangChain Ecosystem:
+  langchain-huggingface, langchain-groq, langchain-core,
+  langchain-text-splitters
+
+ML/AI:
+  sentence-transformers
+
+PDF Parsing:
+  pypdf
+
+Observability:
+  langsmith
+
+Testing:
+  pytest, pytest-asyncio
+
+================================================================================
+3. FRONTEND — NPM PACKAGES
+================================================================================
+
+File: frontend/package.json
+
+Runtime:
+  react ^19.2.7
+  react-dom ^19.2.7
+  react-router-dom ^7.18.1
+
+Dev:
+  vite ^8.1.1
+  @vitejs/plugin-react ^6.0.3
+  oxlint ^1.71.0
+  @types/react ^19.2.17
+  @types/react-dom ^19.2.3
+
+================================================================================
+4. DOCKER INFRASTRUCTURE SERVICES
+================================================================================
+
+File: docker-compose.yml
+
+Service          Image                            Port    Purpose
+───────────────────────────────────────────────────────────────────────────
+backend          (custom build)                   8001    FastAPI server
+qdrant           qdrant/qdrant:latest             6333    Vector database
+postgres         pgvector/pgvector:pg16           5433    Relational DB
+seaweedfs_master chrislusf/seaweedfs:latest        9333    File storage master
+seaweedfs_volume chrislusf/seaweedfs:latest        8080    File storage volume
+seaweedfs_filer  chrislusf/seaweedfs:latest        8888    File storage filer
+
+================================================================================
+5. ENVIRONMENT VARIABLES
+================================================================================
+
+File: .env
+
+Variable              Default                        Description
+────────────────────────────────────────────────────────────────────────────
+GROQ_API_KEY          —                              Groq LLM API key (required)
+DATABASE_URL          postgresql://postgres:postgres  PostgreSQL connection string
+                      @localhost:5432/docagent
+QDRANT_HOST           qdrant                         Qdrant hostname
+SEAWEEDFS_FILER_URL   http://seaweedfs_filer:8888    SeaweedFS Filer URL
+JWT_SECRET_KEY        change-me-in-production         JWT signing secret
+MODEL                 sentence-transformers/all-      Embedding model name
+                      MiniLM-L6-v2
+GITHUB_TOKEN          —                              GitHub API token (optional)
+LANGSMITH_API_KEY     —                              LangSmith tracing (optional)
+
+================================================================================
+6. PROJECT FILE MAP
+================================================================================
+
+doc-agent/
+├── backend/                  # FastAPI backend (Python)
+│   ├── api/                  #   Route handlers
+│   │   ├── ask.py            #     POST /ask, /search
+│   │   ├── auth.py           #     POST /auth/*
+│   │   └── crawl.py          #     POST /crawl*, GET /crawl/*/stream
+│   ├── auth/                 #   Authentication
+│   │   ├── deps.py           #     FastAPI dependency injection
+│   │   └── jwt.py            #     JWT token helpers
+│   ├── crawler/              #   Crawlers
+│   │   ├── runner.py         #     Web crawler (crawl4ai)
+│   │   ├── github.py         #     GitHub repo crawler
+│   │   ├── pdf.py            #     PDF download & extract
+│   │   └── filter_service.py #     LLM relevance filter
+│   ├── database/             #   Data layer
+│   │   ├── base.py           #     SQLAlchemy declarative base
+│   │   ├── session.py        #     Engine & session factory
+│   │   ├── migration.py      #     Schema migrations
+│   │   └── models/           #     ORM models
+│   │       ├── document.py   #       Document model
+│   │       ├── user.py       #       User model
+│   │       └── schemas.py    #       Pydantic schemas
+│   ├── embedding/            #   Embeddings
+│   │   └── embedding.py      #     HuggingFace sentence-transformers
+│   ├── parser/               #   Text parsing
+│   │   └── markdown_parser.py#     Markdown → cleaned text
+│   ├── services/             #   Business logic
+│   │   ├── search_service.py #     RAG search pipeline
+│   │   ├── llm_service.py    #     Groq LLM answer generation
+│   │   ├── qdrant_service.py #     Vector DB operations
+│   │   ├── reranker.py       #     Cross-encoder reranking
+│   │   ├── chunking_service.py#    Text → semantic chunks
+│   │   ├── embedding_service.py#   Document → chunks → vectors
+│   │   ├── document_service.py#    Document CRUD
+│   │   ├── crawler_service.py#     URL discovery (llms.txt)
+│   │   ├── github_service.py #     GitHub crawl orchestration
+│   │   └── storage_service.py#     SeaweedFS file operations
+│   ├── tests/                #   Test suite
+│   │   ├── test_app.py       #     API tests
+│   │   ├── test_parser.py    #     Parser tests
+│   │   └── test_github_crawler.py # GitHub crawler tests
+│   └── main.py               #   FastAPI app entrypoint
+│
+├── frontend/                 # React frontend (Vite)
+│   ├── public/               #   Static assets
+│   ├── src/                  #   Source code
+│   │   ├── components/       #     Reusable components
+│   │   │   ├── Navbar.jsx    #       Navigation bar
+│   │   │   ├── Markdown.jsx  #       Markdown renderer
+│   │   │   └── SourceList.jsx#       Source citations
+│   │   ├── pages/            #     Route pages
+│   │   │   ├── LoginPage.jsx #       Login
+│   │   │   ├── RegisterPage.jsx    Register
+│   │   │   ├── CrawlPage.jsx #       Crawl interface
+│   │   │   ├── DocumentsPage.jsx   Document browser
+│   │   │   └── AskPage.jsx   #       Q&A chat
+│   │   ├── services/         #     Utilities
+│   │   │   ├── AuthContext.jsx#     Auth state
+│   │   │   ├── format.js     #     Date/time formatting
+│   │   │   └── markdown.js   #     Markdown → HTML parser
+│   │   ├── api.js            #     API client
+│   │   ├── App.jsx           #     Root component
+│   │   ├── App.css           #     Styles
+│   │   ├── index.css         #     Global styles
+│   │   └── main.jsx          #     Entry point
+│   ├── index.html            #   HTML template
+│   ├── vite.config.js        #   Vite configuration
+│   └── package.json          #   NPM dependencies
+│
+├── Dockerfile                # Backend container build
+├── docker-compose.yml        # Multi-service orchestration
+├── requirements.txt          # Python dependencies
+├── .env                      # Environment variables (gitignored)
+└── README.md                 # Project documentation
+
+================================================================================
+7. API ENDPOINTS
+================================================================================
+
+Auth:
+  POST /auth/register    Register new user
+  POST /auth/login       Login, returns JWT tokens
+  POST /auth/refresh     Refresh access token
+
+Crawl:
+  POST /crawl                     Crawl a documentation website
+  GET  /crawl/stream              SSE stream for website crawl
+  POST /crawl/github              Crawl a GitHub repo
+  GET  /crawl/github/stream       SSE stream for GitHub crawl
+  POST /crawl/pdf                 Crawl PDF from URL
+  GET  /crawl/pdf/stream          SSE stream for PDF crawl
+  POST /crawl/pdf/upload          Upload PDF file
+
+Ask:
+  POST /ask              Ask a question (RAG query)
+  POST /search           Search indexed docs (no LLM)
+
+Documents:
+  GET  /documents        List indexed documents
+  GET  /documents/:id    Get document detail
+
+================================================================================
+8. DATA PIPELINE
+================================================================================
+
+Crawl URL/PDF/Repo
+    │
+    ▼
+Extract text (markdown / PDF parsing)
+    │
+    ▼
+Filter relevance (LLM gate)
+    │
+    ▼
+Chunk text into sections (heading-aware, 1500-token chunks)
+    │
+    ▼
+Generate embeddings (sentence-transformers, 384-dim)
+    │
+    ▼
+Store in Qdrant (vector DB, cosine similarity)
+    │
+    ▼
+[When user asks a question]
+    │
+    ▼
+Embed query → Qdrant similarity search (top 50)
+    │
+    ▼
+Rerank results (cross-encoder) → top 5
+    │
+    ▼
+LLM generates answer with source citations
