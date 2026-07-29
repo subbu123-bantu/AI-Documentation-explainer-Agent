@@ -1,5 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./services/AuthContext";
+import { CrawlProvider } from "./services/CrawlContext";
+import { AskProvider } from "./services/AskContext";
 import Navbar from "./components/Navbar";
 import CrawlPage from "./pages/CrawlPage";
 import DocumentsPage from "./pages/DocumentsPage";
@@ -41,7 +43,11 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        <CrawlProvider>
+          <AskProvider>
+            <AppRoutes />
+          </AskProvider>
+        </CrawlProvider>
       </AuthProvider>
     </BrowserRouter>
   );

@@ -1,53 +1,12 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import { API_BASE } from "../api";
+import { setTokens, clearTokens, getAccessToken, getStoredUsername, refreshAccessToken } from "../services/token";
 
 const AuthContext = createContext(null);
-
-function sanitizeToken(token) {
-  if (typeof token !== "string") return "";
-  return token.replace(/[^a-zA-Z0-9._-]/g, "");
-}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-
-  const storeTokens = (access, refresh, username) => {
-    localStorage.setItem("access_token", sanitizeToken(access));
-    localStorage.setItem("refresh_token", sanitizeToken(refresh));
-    if (username) localStorage.setItem("username", String(username));
-  };
-
-  const clearTokens = () => {
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("refresh_token");
-    localStorage.removeItem("username");
-    setUser(null);
-  };
-
-  const getAccessToken = useCallback(() => localStorage.getItem("access_token"), []);
-
-  const refreshToken = useCallback(async () => {
-    const refresh = localStorage.getItem("refresh_token");
-    if (!refresh) {
-      clearTokens();
-      return null;
-    }
-    try {
-      const res = await fetch(`${API_BASE}/auth/refresh`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refresh }),
-      });
-      if (!res.ok) throw new Error("Refresh failed");
-      const data = await res.json();
-      storeTokens(data.access_token, data.refresh_token);
-      return data.access_token;
-    } catch {
-      clearTokens();
-      return null;
-    }
-  }, []);
 
   const login = useCallback(async (username, password) => {
     const res = await fetch(`${API_BASE}/auth/login`, {
@@ -60,7 +19,7 @@ export function AuthProvider({ children }) {
       throw new Error(err || "Login failed");
     }
     const data = await res.json();
-    storeTokens(data.access_token, data.refresh_token, username);
+    setTokens(data.access_token, data.refresh_token, username);
     setUser({ username });
     return data;
   }, []);
@@ -76,13 +35,14 @@ export function AuthProvider({ children }) {
       throw new Error(err || "Registration failed");
     }
     const data = await res.json();
-    storeTokens(data.access_token, data.refresh_token, username);
+    setTokens(data.access_token, data.refresh_token, username);
     setUser({ username });
     return data;
   }, []);
 
   const logout = useCallback(() => {
     clearTokens();
+    setUser(null);
   }, []);
 
   useEffect(() => {
@@ -92,31 +52,38 @@ export function AuthProvider({ children }) {
       return;
     }
 
-    try {
-      const payload = JSON.parse(atob(token.split(".")[1]));
-      const exp = payload.exp * 1000;
-      if (Date.now() < exp) {
-        setUser({ username: localStorage.getItem("username") || "User" });
-        setLoading(false);
-        return;
-      }
-    } catch {
-      // malformed token — fall through to refresh attempt
-    }
+    let cancelled = false;
 
-    refreshToken().then((newToken) => {
-      if (newToken) {
-        setUser({ username: localStorage.getItem("username") || "User" });
-      } else {
-        clearTokens();
+    (async () => {
+      try {
+        const payload = JSON.parse(atob(token.split(".")[1]));
+        const exp = payload.exp * 1000;
+        if (exp > Date.now()) {
+          if (!cancelled) {
+            setUser({ username: getStoredUsername() || "User" });
+            setLoading(false);
+          }
+          return;
+        }
+      } catch {
+        // malformed payload — fall through to refresh
       }
-      setLoading(false);
-    });
-  }, [refreshToken, getAccessToken]);
+
+      const newToken = await refreshAccessToken();
+      if (!cancelled) {
+        if (newToken) {
+          setUser({ username: getStoredUsername() || "User" });
+        }
+        setLoading(false);
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, getAccessToken, refreshToken }),
-    [user, loading, login, register, logout, getAccessToken, refreshToken]
+    () => ({ user, loading, login, register, logout }),
+    [user, loading, login, register, logout]
   );
 
   return (

@@ -9,6 +9,7 @@ from backend.api.crawl import router as crawl_router
 from backend.api.ask import router as ask_router
 from backend.api.auth import router as auth_router
 from backend.database.session import init_db
+from backend.auth.security import SecurityHeadersMiddleware
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +39,12 @@ app = FastAPI(title="Documentation AI", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(crawl_router)
 app.include_router(ask_router)

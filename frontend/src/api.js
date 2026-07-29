@@ -1,24 +1,30 @@
-export const API_BASE = "http://localhost:8001";
+import { getAccessToken, ensureValidToken, refreshAccessToken, clearTokens } from "./services/token";
 
-function getToken() {
-  return localStorage.getItem("access_token");
-}
+export const API_BASE = "/";
 
 async function request(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...options.headers };
-  const token = getToken();
+
+  const token = getAccessToken();
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  let res = await fetch(`${API_BASE}${path}`, {
     headers,
     ...options,
   });
+
   if (res.status === 401) {
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("refresh_token");
-    window.location.href = "/login";
-    throw new Error("Unauthorized");
+    const newToken = await refreshAccessToken();
+    if (newToken) {
+      headers["Authorization"] = `Bearer ${newToken}`;
+      res = await fetch(`${API_BASE}${path}`, { headers, ...options });
+    } else {
+      clearTokens();
+      window.location.href = "/login";
+      throw new Error("Unauthorized");
+    }
   }
+
   if (!res.ok) {
     const err = await res.text();
     throw new Error(err || `HTTP ${res.status}`);
@@ -34,11 +40,8 @@ function buildStreamUrl(basePath, params) {
   return `${API_BASE}${basePath}?${searchParams.toString()}`;
 }
 
-export function crawlWebsiteStream(url, onEvent, onDone, onError) {
-  const token = getToken();
-  const params = { url };
-  if (token) params.token = token;
-  const eventSource = new EventSource(buildStreamUrl("/crawl/stream", params));
+function startEventSource(endpoint, params, onEvent, onDone, onError) {
+  const eventSource = new EventSource(buildStreamUrl(endpoint, params));
 
   eventSource.onmessage = (e) => {
     try {
@@ -54,12 +57,23 @@ export function crawlWebsiteStream(url, onEvent, onDone, onError) {
     }
   };
 
-  eventSource.onerror = (err) => {
+  eventSource.onerror = (_err) => {
     eventSource.close();
-    onError(err);
+    onError(new Error("Stream connection closed"));
   };
 
   return () => eventSource.close();
+}
+
+function getStreamParams(extra = {}) {
+  const token = getAccessToken();
+  const params = { ...extra };
+  if (token) params.token = token;
+  return params;
+}
+
+export function crawlWebsiteStream(url, onEvent, onDone, onError) {
+  return startEventSource("/crawl/stream", getStreamParams({ url }), onEvent, onDone, onError);
 }
 
 export function crawlGitHub(url, token = null) {
@@ -70,64 +84,17 @@ export function crawlGitHub(url, token = null) {
 }
 
 export function crawlGitHubStream(url, onEvent, onDone, onError, ghToken) {
-  const authToken = getToken();
-  const params = { url };
-  if (authToken) params.token = authToken;
+  const params = getStreamParams({ url });
   if (ghToken) params.gh_token = ghToken;
-  const eventSource = new EventSource(buildStreamUrl("/crawl/github/stream", params));
-
-  eventSource.onmessage = (e) => {
-    try {
-      const event = JSON.parse(e.data);
-      if (event.type === "done") {
-        eventSource.close();
-        onDone(event.results, event.message);
-      } else {
-        onEvent(event);
-      }
-    } catch (err) {
-      console.error("SSE parse error:", err);
-    }
-  };
-
-  eventSource.onerror = (err) => {
-    eventSource.close();
-    onError(err);
-  };
-
-  return () => eventSource.close();
+  return startEventSource("/crawl/github/stream", params, onEvent, onDone, onError);
 }
 
 export function crawlPdfStream(url, onEvent, onDone, onError) {
-  const token = getToken();
-  const params = { url };
-  if (token) params.token = token;
-  const eventSource = new EventSource(buildStreamUrl("/crawl/pdf/stream", params));
-
-  eventSource.onmessage = (e) => {
-    try {
-      const event = JSON.parse(e.data);
-      if (event.type === "done") {
-        eventSource.close();
-        onDone(event.results, event.message);
-      } else {
-        onEvent(event);
-      }
-    } catch (err) {
-      console.error("SSE parse error:", err);
-    }
-  };
-
-  eventSource.onerror = (err) => {
-    eventSource.close();
-    onError(err);
-  };
-
-  return () => eventSource.close();
+  return startEventSource("/crawl/pdf/stream", getStreamParams({ url }), onEvent, onDone, onError);
 }
 
 export async function uploadPdf(file, onProgress) {
-  const token = getToken();
+  const token = getAccessToken();
   const formData = new FormData();
   formData.append("file", file);
 
@@ -146,6 +113,17 @@ export async function uploadPdf(file, onProgress) {
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(JSON.parse(xhr.responseText));
+      } else if (xhr.status === 401) {
+        refreshAccessToken().then((newToken) => {
+          if (newToken) {
+            xhr.setRequestHeader("Authorization", `Bearer ${newToken}`);
+            xhr.send(formData);
+          } else {
+            clearTokens();
+            window.location.href = "/login";
+            reject(new Error("Unauthorized"));
+          }
+        });
       } else {
         reject(new Error(xhr.responseText || `HTTP ${xhr.status}`));
       }

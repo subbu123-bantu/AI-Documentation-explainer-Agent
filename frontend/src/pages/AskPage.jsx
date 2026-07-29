@@ -1,84 +1,33 @@
-import { useState, useRef, useEffect } from "react";
-import { askQuestion } from "../api";
+import { useState, useEffect, useRef } from "react";
 import Markdown from "../components/Markdown";
 import SourceList from "../components/SourceList";
-
-const STORAGE_KEY = "ask_messages";
-
-function sanitizeMessages(raw) {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter(
-    (m) =>
-      m &&
-      typeof m === "object" &&
-      (m.role === "user" || m.role === "assistant") &&
-      typeof m.content === "string"
-  );
-}
-
-function loadMessages() {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
-    return raw ? sanitizeMessages(JSON.parse(raw)) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveMessages(messages) {
-  try {
-    const safe = sanitizeMessages(messages);
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(safe));
-  } catch { /* ignore */ }
-}
+import { useAsk } from "../services/AskContext";
 
 export default function AskPage() {
-  const [messages, setMessages] = useState(loadMessages);
+  const { messages, loading, sendMessage, clearMessages } = useAsk();
   const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
   const bottomRef = useRef(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  useEffect(() => {
-    saveMessages(messages);
-  }, [messages]);
-
   async function handleSubmit(e) {
     e.preventDefault();
     if (!input.trim() || loading) return;
-
-    const userMsg = { role: "user", content: input };
-    const updated = [...messages, userMsg];
-    setMessages(updated);
     setInput("");
-    setLoading(true);
-
-    try {
-      const history = updated.slice(0, -1).map((m) => ({
-        role: m.role,
-        content: m.content,
-      }));
-      const data = await askQuestion(input, history);
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: data.answer, sources: data.sources },
-      ]);
-    } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: `Error: ${err.message}` },
-      ]);
-    } finally {
-      setLoading(false);
-    }
+    await sendMessage(input);
   }
 
   return (
     <div className="page ask-page">
       <h1>Ask Documentation</h1>
+
+      {messages.length > 0 && (
+        <button type="button" className="btn" onClick={clearMessages} style={{ marginBottom: 12 }}>
+          Clear Chat
+        </button>
+      )}
 
       <div className="chat-box">
         {messages.length === 0 && (
