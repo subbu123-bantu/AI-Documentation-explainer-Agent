@@ -5,10 +5,21 @@ import SourceList from "../components/SourceList";
 
 const STORAGE_KEY = "ask_messages";
 
+function sanitizeMessages(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (m) =>
+      m &&
+      typeof m === "object" &&
+      (m.role === "user" || m.role === "assistant") &&
+      typeof m.content === "string"
+  );
+}
+
 function loadMessages() {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    return raw ? sanitizeMessages(JSON.parse(raw)) : [];
   } catch {
     return [];
   }
@@ -16,7 +27,8 @@ function loadMessages() {
 
 function saveMessages(messages) {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+    const safe = sanitizeMessages(messages);
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(safe));
   } catch { /* ignore */ }
 }
 
@@ -76,7 +88,7 @@ export default function AskPage() {
         )}
 
         {messages.map((msg, i) => (
-          <div key={i} className={`msg ${msg.role}`}>
+          <div key={`msg-${i}`} className={`msg ${msg.role}`}>
             <div className="msg-label">{msg.role === "user" ? "You" : "AI"}</div>
             <div className="msg-content">
               {msg.role === "assistant" ? (

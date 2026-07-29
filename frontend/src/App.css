@@ -45,7 +45,7 @@
 
 .nav-links a.active {
   background: linear-gradient(135deg, rgba(124, 58, 237, 0.15), rgba(6, 182, 212, 0.1));
-  color: #a5b4fc;
+  color: #c7d2fe;
   box-shadow: inset 0 1px 0 rgba(124, 58, 237, 0.2);
 }
 
@@ -56,7 +56,7 @@
 }
 
 .nav-user {
-  color: #94a3b8;
+  color: #cbd5e1;
   font-size: 0.85rem;
   font-weight: 500;
   padding: 4px 12px;
@@ -79,7 +79,7 @@
 .logout-btn:hover {
   background: rgba(239, 68, 68, 0.1);
   border-color: rgba(239, 68, 68, 0.3);
-  color: #fca5a5;
+  color: #fecaca;
 }
 
 /* ─── Layout ─── */
@@ -270,7 +270,7 @@ form {
   border-radius: 9px;
   background: rgba(239, 68, 68, 0.08);
   border: 1px solid rgba(239, 68, 68, 0.2);
-  color: #fca5a5;
+  color: #fecaca;
   font-size: 0.9rem;
 }
 
@@ -416,7 +416,7 @@ form {
   font-size: 0.8rem;
   color: #cbd5e1;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* ─── Ask / Chat ─── */
@@ -482,7 +482,7 @@ form {
 }
 
 .msg-content {
-  word-break: break-word;
+  overflow-wrap: anywhere;
   overflow-wrap: break-word;
 }
 
@@ -693,7 +693,7 @@ form {
 }
 
 .log-msg {
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .log-info .log-msg {
@@ -829,7 +829,7 @@ form {
   border-radius: 8px;
   background: rgba(124, 58, 237, 0.06);
   border: 1px solid rgba(124, 58, 237, 0.1);
-  color: #94a3b8;
+  color: #cbd5e1;
   font-size: 0.85rem;
 }
 

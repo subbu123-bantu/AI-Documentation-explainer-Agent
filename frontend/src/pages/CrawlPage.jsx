@@ -57,7 +57,8 @@ export default function CrawlPage() {
     }
 
     const type = detectType(url);
-    addLog("info", `Detected: ${type === "github" ? "GitHub repository" : type === "pdf" ? "PDF document" : "Website"}`);
+    const typeLabel = type === "github" ? "GitHub repository" : type === "pdf" ? "PDF document" : "Website";
+    addLog("info", `Detected: ${typeLabel}`);
 
     const onEvent = (event) => {
       switch (event.type) {
@@ -97,7 +98,7 @@ export default function CrawlPage() {
       setLoading(false);
     };
 
-    const onError = (err) => {
+    const onError = (_err) => {
       setError("Connection lost. Check server logs.");
       addLog("error", "Stream connection closed unexpectedly");
       setLoading(false);
@@ -125,8 +126,9 @@ export default function CrawlPage() {
       <form onSubmit={handleSubmit}>
         {showUpload ? (
           <div className="field">
-            <label>PDF File</label>
+            <label htmlFor="pdf-file">PDF File</label>
             <input
+              id="pdf-file"
               type="file"
               accept=".pdf"
               onChange={(e) => setFile(e.target.files[0] || null)}
@@ -143,8 +145,9 @@ export default function CrawlPage() {
           </div>
         ) : (
           <div className="field">
-            <label>URL</label>
+            <label htmlFor="crawl-url">URL</label>
             <input
+              id="crawl-url"
               type="url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
@@ -186,7 +189,7 @@ export default function CrawlPage() {
       {logs.length > 0 && (
         <div className="log-box">
           {logs.map((log, i) => (
-            <div key={i} className={`log-line log-${log.type}`}>
+            <div key={`log-${i}`} className={`log-line log-${log.type}`}>
               <span className="log-time">{log.time}</span>
               <span className="log-msg">{log.message}</span>
             </div>
@@ -211,7 +214,7 @@ export default function CrawlPage() {
                 </thead>
                 <tbody>
                   {result.map((r, i) => (
-                    <tr key={i}>
+                    <tr key={`result-${i}`}>
                       <td>{i + 1}</td>
                       <td>{r.title || "-"}</td>
                       <td className="cell-url" title={r.url}>{r.url}</td>

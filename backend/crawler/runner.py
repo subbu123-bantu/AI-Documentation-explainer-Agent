@@ -17,6 +17,73 @@ async def crawl(url: str, user_id: int) -> list[dict]:
     return results
 
 
+async def _process_single_result(result, user_id: int, completed: int, total, results: list[dict]):
+    if not result.success:
+        yield {"type": "error", "url": result.url, "error": result.error_message, "index": completed, "total": total}
+        return
+
+    title = result.metadata.get("title", "") if result.metadata else ""
+    markdown = result.markdown or "" if hasattr(result, "markdown") else ""
+
+    yield {"type": "fetching", "url": result.url, "index": completed, "total": total}
+
+    if not await is_relevant_page(result.url, title, markdown):
+        yield {"type": "filtered", "url": result.url, "title": title, "index": completed, "total": total}
+        return
+
+    processed = await process_crawl_result(
+        url=result.url,
+        title=title,
+        markdown=markdown,
+        user_id=user_id,
+    )
+    entry = {"url": result.url, "title": title, "_processed": processed}
+    results.append(entry)
+    yield {"type": "processed", "url": result.url, "title": title, "document_id": processed.get("document_id"), "chunks": processed.get("chunks"), "index": completed, "total": total}
+
+
+async def _crawl_llms(url: str, results: list[dict], user_id: int):
+    llms_pages = await discover_pages_from_llms(url)
+    pages_list = list(llms_pages)[:MAX_PAGES]
+    total = len(pages_list)
+
+    yield {"type": "discovered", "count": total, "message": f"Found {total} page(s) from llms.txt"}
+    yield {"type": "info", "message": f"Crawling with crawl4ai ({total} pages)..."}
+
+    run_config = CrawlerRunConfig(stream=True, verbose=False, word_count_threshold=0)
+
+    async with AsyncWebCrawler() as crawler:
+        completed = 0
+        async for result in await crawler.arun_many(pages_list, config=run_config):
+            completed += 1
+            async for event in _process_single_result(result, user_id, completed, total, results):
+                yield event
+
+
+async def _crawl_deep(url: str, results: list[dict], user_id: int):
+    yield {"type": "discovering", "message": "No llms.txt found, using crawl4ai deep crawl..."}
+
+    strategy = BFSDeepCrawlStrategy(
+        max_depth=5,
+        include_external=False,
+        max_pages=MAX_PAGES,
+    )
+    config = CrawlerRunConfig(
+        deep_crawl_strategy=strategy,
+        stream=True,
+        verbose=False,
+        word_count_threshold=0,
+    )
+
+    async with AsyncWebCrawler() as crawler:
+        completed = 0
+        async for result in await crawler.arun(url, config=config):
+            completed += 1
+            total = "?"
+            async for event in _process_single_result(result, user_id, completed, total, results):
+                yield event
+
+
 async def _crawl_stream(url: str, results: list[dict] | None = None, user_id: int | None = None):
     if results is None:
         results = []
@@ -25,80 +92,15 @@ async def _crawl_stream(url: str, results: list[dict] | None = None, user_id: in
 
     llms_pages = await discover_pages_from_llms(url)
 
+    if user_id is None:
+        yield {"type": "error", "message": "User ID is required"}
+        return
+
     if llms_pages:
-        pages_list = list(llms_pages)[:MAX_PAGES]
-        total = len(pages_list)
-        yield {"type": "discovered", "count": total, "message": f"Found {total} page(s) from llms.txt"}
-        yield {"type": "info", "message": f"Crawling with crawl4ai ({total} pages)..."}
-
-        run_config = CrawlerRunConfig(stream=True, verbose=False, word_count_threshold=0)
-
-        async with AsyncWebCrawler() as crawler:
-            completed = 0
-            async for result in await crawler.arun_many(pages_list, config=run_config):
-                completed += 1
-                if not result.success:
-                    yield {"type": "error", "url": result.url, "error": result.error_message, "index": completed, "total": total}
-                    continue
-
-                title = result.metadata.get("title", "") if result.metadata else ""
-                markdown = result.markdown or "" if hasattr(result, "markdown") else ""
-
-                yield {"type": "fetching", "url": result.url, "index": completed, "total": total}
-
-                if not await is_relevant_page(result.url, title, markdown):
-                    yield {"type": "filtered", "url": result.url, "title": title, "index": completed, "total": total}
-                    continue
-
-                processed = await process_crawl_result(
-                    url=result.url,
-                    title=title,
-                    markdown=markdown,
-                    user_id=user_id,
-                )
-                entry = {"url": result.url, "title": title, "_processed": processed}
-                results.append(entry)
-                yield {"type": "processed", "url": result.url, "title": title, "document_id": processed.get("document_id"), "chunks": processed.get("chunks"), "index": completed, "total": total}
+        async for event in _crawl_llms(url, results, user_id):
+            yield event
     else:
-        yield {"type": "discovering", "message": "No llms.txt found, using crawl4ai deep crawl..."}
-
-        strategy = BFSDeepCrawlStrategy(
-            max_depth=5,
-            include_external=False,
-            max_pages=MAX_PAGES,
-        )
-        config = CrawlerRunConfig(
-            deep_crawl_strategy=strategy,
-            stream=True,
-            verbose=False,
-            word_count_threshold=0,
-        )
-
-        async with AsyncWebCrawler() as crawler:
-            completed = 0
-            async for result in await crawler.arun(url, config=config):
-                if not result.success:
-                    yield {"type": "error", "url": result.url, "error": result.error_message}
-                    continue
-
-                completed += 1
-                title = result.metadata.get("title", "") if result.metadata else ""
-                markdown = result.markdown or "" if hasattr(result, "markdown") else ""
-
-                yield {"type": "fetching", "url": result.url, "index": completed, "total": "?"}
-
-                if not await is_relevant_page(result.url, title, markdown):
-                    yield {"type": "filtered", "url": result.url, "title": title, "index": completed, "total": "?"}
-                    continue
-
-                processed = await process_crawl_result(
-                    url=result.url,
-                    title=title,
-                    markdown=markdown,
-                    user_id=user_id,
-                )
-                entry = {"url": result.url, "title": title, "_processed": processed}
-                results.append(entry)
-                yield {"type": "processed", "url": result.url, "title": title, "document_id": processed.get("document_id"), "chunks": processed.get("chunks"), "index": completed, "total": "?"}
+        async for event in _crawl_deep(url, results, user_id):
+            yield event
 
     yield {"type": "done", "results": results, "message": f"Crawled {len(results)} page(s)"}

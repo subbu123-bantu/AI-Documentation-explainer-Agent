@@ -31,16 +31,16 @@ export default function RegisterPage() {
         <h1>Create Account</h1>
         <form onSubmit={handleSubmit}>
           <div className="field">
-            <label>Username</label>
-            <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} required />
+            <label htmlFor="reg-username">Username</label>
+            <input id="reg-username" type="text" value={username} onChange={(e) => setUsername(e.target.value)} required />
           </div>
           <div className="field">
-            <label>Email</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <label htmlFor="reg-email">Email</label>
+            <input id="reg-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </div>
           <div className="field">
-            <label>Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <label htmlFor="reg-password">Password</label>
+            <input id="reg-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
           </div>
           {error && <div className="error-box">{error}</div>}
           <button type="submit" className="btn primary" disabled={loading}>

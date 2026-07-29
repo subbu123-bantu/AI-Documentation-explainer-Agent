@@ -26,11 +26,19 @@ async function request(path, options = {}) {
   return res.json();
 }
 
+function buildStreamUrl(basePath, params) {
+  const searchParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value != null) searchParams.set(key, String(value));
+  }
+  return `${API_BASE}${basePath}?${searchParams.toString()}`;
+}
+
 export function crawlWebsiteStream(url, onEvent, onDone, onError) {
   const token = getToken();
-  const eventSource = new EventSource(
-    `${API_BASE}/crawl/stream?url=${encodeURIComponent(url)}${token ? `&token=${token}` : ""}`
-  );
+  const params = { url };
+  if (token) params.token = token;
+  const eventSource = new EventSource(buildStreamUrl("/crawl/stream", params));
 
   eventSource.onmessage = (e) => {
     try {
@@ -63,11 +71,10 @@ export function crawlGitHub(url, token = null) {
 
 export function crawlGitHubStream(url, onEvent, onDone, onError, ghToken) {
   const authToken = getToken();
-  let params = `url=${encodeURIComponent(url)}`;
-  if (authToken) params += `&token=${authToken}`;
-  if (ghToken) params += `&gh_token=${encodeURIComponent(ghToken)}`;
-
-  const eventSource = new EventSource(`${API_BASE}/crawl/github/stream?${params}`);
+  const params = { url };
+  if (authToken) params.token = authToken;
+  if (ghToken) params.gh_token = ghToken;
+  const eventSource = new EventSource(buildStreamUrl("/crawl/github/stream", params));
 
   eventSource.onmessage = (e) => {
     try {
@@ -93,9 +100,9 @@ export function crawlGitHubStream(url, onEvent, onDone, onError, ghToken) {
 
 export function crawlPdfStream(url, onEvent, onDone, onError) {
   const token = getToken();
-  const eventSource = new EventSource(
-    `${API_BASE}/crawl/pdf/stream?url=${encodeURIComponent(url)}${token ? `&token=${token}` : ""}`
-  );
+  const params = { url };
+  if (token) params.token = token;
+  const eventSource = new EventSource(buildStreamUrl("/crawl/pdf/stream", params));
 
   eventSource.onmessage = (e) => {
     try {

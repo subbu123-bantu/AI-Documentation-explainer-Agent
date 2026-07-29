@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -15,8 +17,8 @@ from backend.auth.jwt import (
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.post("/register", response_model=TokenResponse, status_code=201)
-def register(req: RegisterRequest, db: Session = Depends(get_db)):
+@router.post("/register", response_model=TokenResponse, status_code=201, responses={409: {"description": "Email or username already taken"}})
+def register(req: RegisterRequest, db: Annotated[Session, Depends(get_db)]):
     if db.query(User).filter((User.email == req.email) | (User.username == req.username)).first():
         raise HTTPException(status_code=409, detail="Email or username already taken")
 
@@ -35,8 +37,8 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
     )
 
 
-@router.post("/login", response_model=TokenResponse)
-def login(req: LoginRequest, db: Session = Depends(get_db)):
+@router.post("/login", response_model=TokenResponse, responses={401: {"description": "Invalid credentials"}})
+def login(req: LoginRequest, db: Annotated[Session, Depends(get_db)]):
     user = db.query(User).filter(User.username == req.username).first()
     if not user or not verify_password(req.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid credentials")
@@ -47,8 +49,8 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
     )
 
 
-@router.post("/refresh", response_model=TokenResponse)
-def refresh(refresh_token: str, db: Session = Depends(get_db)):
+@router.post("/refresh", response_model=TokenResponse, responses={401: {"description": "Invalid refresh token or user not found/inactive"}})
+def refresh(refresh_token: str, db: Annotated[Session, Depends(get_db)]):
     payload = decode_token(refresh_token)
     if not payload or payload.get("type") != "refresh":
         raise HTTPException(status_code=401, detail="Invalid refresh token")

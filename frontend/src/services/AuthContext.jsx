@@ -1,16 +1,21 @@
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import { API_BASE } from "../api";
 
 const AuthContext = createContext(null);
+
+function sanitizeToken(token) {
+  if (typeof token !== "string") return "";
+  return token.replace(/[^a-zA-Z0-9._-]/g, "");
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const storeTokens = (access, refresh, username) => {
-    localStorage.setItem("access_token", access);
-    localStorage.setItem("refresh_token", refresh);
-    if (username) localStorage.setItem("username", username);
+    localStorage.setItem("access_token", sanitizeToken(access));
+    localStorage.setItem("refresh_token", sanitizeToken(refresh));
+    if (username) localStorage.setItem("username", String(username));
   };
 
   const clearTokens = () => {
@@ -20,7 +25,7 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
-  const getAccessToken = () => localStorage.getItem("access_token");
+  const getAccessToken = useCallback(() => localStorage.getItem("access_token"), []);
 
   const refreshToken = useCallback(async () => {
     const refresh = localStorage.getItem("refresh_token");
@@ -44,7 +49,7 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const login = async (username, password) => {
+  const login = useCallback(async (username, password) => {
     const res = await fetch(`${API_BASE}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -58,9 +63,9 @@ export function AuthProvider({ children }) {
     storeTokens(data.access_token, data.refresh_token, username);
     setUser({ username });
     return data;
-  };
+  }, []);
 
-  const register = async (username, email, password) => {
+  const register = useCallback(async (username, email, password) => {
     const res = await fetch(`${API_BASE}/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -74,11 +79,11 @@ export function AuthProvider({ children }) {
     storeTokens(data.access_token, data.refresh_token, username);
     setUser({ username });
     return data;
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     clearTokens();
-  };
+  }, []);
 
   useEffect(() => {
     const token = getAccessToken();
@@ -107,10 +112,15 @@ export function AuthProvider({ children }) {
       }
       setLoading(false);
     });
-  }, [refreshToken]);
+  }, [refreshToken, getAccessToken]);
+
+  const value = useMemo(
+    () => ({ user, loading, login, register, logout, getAccessToken, refreshToken }),
+    [user, loading, login, register, logout, getAccessToken, refreshToken]
+  );
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, getAccessToken, refreshToken }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );

@@ -8,7 +8,7 @@ _splitter = RecursiveCharacterTextSplitter(
     separators=["\n```\n", "\n\n", "\n", ". ", " ", ""],
 )
 
-_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+)$", re.MULTILINE)
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+)", re.MULTILINE)
 
 _TABLE_ROW = re.compile(r"^\|.+\|$")
 _TABLE_SEP = re.compile(r"^\|[-:| ]+\|$")
@@ -66,7 +66,7 @@ def extract_sections(text: str) -> list[dict]:
     return merged
 
 
-def _split_content(content: str, heading: str, tables: list[str]) -> list[dict]:
+def _split_content(content: str, heading: str, _tables: list[str] | None = None) -> list[dict]:
     content, found_tables = _replace_tables_with_placeholders(content)
     all_tables = found_tables
 

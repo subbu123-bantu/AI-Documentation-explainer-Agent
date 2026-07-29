@@ -41,7 +41,7 @@ def ensure_collection():
 
 
 def _point_id(url: str, chunk_index: int) -> int:
-    return int(hashlib.md5(f"{url}:{chunk_index}".encode()).hexdigest(), 16) % (2**63)
+    return int(hashlib.sha256(f"{url}:{chunk_index}".encode()).hexdigest(), 16) % (2**63)
 
 
 def _extract_source(url: str) -> str:

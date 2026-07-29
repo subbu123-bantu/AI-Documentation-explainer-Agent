@@ -26,7 +26,7 @@ export default function Navbar() {
       </div>
       <div className="nav-right">
         <span className="nav-user">{user?.username}</span>
-        <button className="btn logout-btn" onClick={handleLogout}>
+        <button type="button" className="btn logout-btn" onClick={handleLogout}>
           Logout
         </button>
       </div>

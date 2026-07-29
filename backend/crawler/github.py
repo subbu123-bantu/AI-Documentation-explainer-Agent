@@ -65,27 +65,24 @@ class GitHubCrawler:
             await self.close()
         return results
 
-    async def crawl_stream(self, url: str):
-        owner, repo, subpath = self._parse_url(url)
-        branch_label = f" (branch: {self.branch})" if self.branch else ""
-
-        yield {"type": "discovering", "message": f"Discovering files in {owner}/{repo}{branch_label}..."}
-
+    async def _discover_items(self, owner: str, repo: str, subpath: str | None = None) -> tuple[list[dict], list[dict]]:
         items: list[dict] = []
         seen_urls: set[str] = set()
+        events: list[dict] = []
+        path = subpath or ""
 
         readme = await self._fetch_readme(owner, repo)
         if readme:
             items.append(readme)
             seen_urls.add(readme["url"])
-            yield {"type": "info", "message": f"Found README: {readme['title']}"}
+            events.append({"type": "info", "message": f"Found README: {readme['title']}"})
 
-        doc_files = await self._fetch_directory(owner, repo, subpath or "")
+        doc_files = await self._fetch_directory(owner, repo, path)
         for f in doc_files:
             if f["url"] not in seen_urls:
                 items.append(f)
                 seen_urls.add(f["url"])
-        yield {"type": "info", "message": f"Found {len(doc_files):,} documentation file(s) in the repository"}
+        events.append({"type": "info", "message": f"Found {len(doc_files):,} documentation file(s) in the repository"})
 
         try:
             wiki_pages = await self._fetch_wiki(owner, repo)
@@ -94,9 +91,48 @@ class GitHubCrawler:
                     items.append(w)
                     seen_urls.add(w["url"])
             if wiki_pages:
-                yield {"type": "info", "message": f"Found {len(wiki_pages)} wiki page(s)"}
+                events.append({"type": "info", "message": f"Found {len(wiki_pages)} wiki page(s)"})
         except Exception as e:
             logger.warning("Wiki fetch failed: %s", e)
+
+        return items, events
+
+    async def _process_item(self, item: dict, i: int, total: int):
+        yield {"type": "fetching", "url": item["url"], "index": i, "total": total}
+
+        if not await is_relevant_page(item["url"], item["title"], item.get("cleaned_text") or item.get("content", "")):
+            yield {"type": "filtered", "url": item["url"], "title": item["title"], "index": i, "total": total}
+            return
+
+        try:
+            result = await asyncio.get_running_loop().run_in_executor(
+                None, process_document,
+                item["url"], item["title"], item["content"],
+                item.get("cleaned_text") or "", self.user_id,
+            )
+            item["_processed"] = result
+            yield {
+                "type": "processed",
+                "url": item["url"],
+                "title": item["title"],
+                "document_id": result.get("document_id"),
+                "chunks": result.get("chunks"),
+                "index": i,
+                "total": total,
+            }
+        except Exception as e:
+            item["_error"] = str(e)
+            yield {"type": "error", "url": item["url"], "error": str(e), "index": i, "total": total}
+
+    async def crawl_stream(self, url: str):
+        owner, repo, subpath = self._parse_url(url)
+        branch_label = f" (branch: {self.branch})" if self.branch else ""
+
+        yield {"type": "discovering", "message": f"Discovering files in {owner}/{repo}{branch_label}..."}
+
+        items, discovery_events = await self._discover_items(owner, repo, subpath)
+        for event in discovery_events:
+            yield event
 
         total = len(items)
         yield {"type": "discovered", "count": total, "message": f"Found {total} file(s) total"}
@@ -107,32 +143,10 @@ class GitHubCrawler:
 
         processed = []
         for i, item in enumerate(items):
-            yield {"type": "fetching", "url": item["url"], "index": i, "total": total}
-
-            if not await is_relevant_page(item["url"], item["title"], item.get("cleaned_text") or item.get("content", "")):
-                yield {"type": "filtered", "url": item["url"], "title": item["title"], "index": i, "total": total}
-                continue
-
-            try:
-                result = await asyncio.get_running_loop().run_in_executor(
-                    None, process_document,
-                    item["url"], item["title"], item["content"],
-                    item.get("cleaned_text"), self.user_id,
-                )
-                item["_processed"] = result
-                processed.append(item)
-                yield {
-                    "type": "processed",
-                    "url": item["url"],
-                    "title": item["title"],
-                    "document_id": result.get("document_id"),
-                    "chunks": result.get("chunks"),
-                    "index": i,
-                    "total": total,
-                }
-            except Exception as e:
-                item["_error"] = str(e)
-                yield {"type": "error", "url": item["url"], "error": str(e), "index": i, "total": total}
+            async for event in self._process_item(item, i, total):
+                if event.get("type") == "processed":
+                    processed.append(item)
+                yield event
 
         yield {"type": "done", "results": processed, "message": f"Processed {len(processed)} file(s)"}
 
