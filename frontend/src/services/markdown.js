@@ -1,6 +1,6 @@
 const CODE_BLOCK = /```(\w*)\n([\s\S]*?)```/g;
 const INLINE_CODE = /`([^`]+)`/g;
-const BOLD = /\*\*(.+?)\*\*/g;
+const BOLD = /\*\*([^*]+)\*\*/g;
 const SOURCE_CITE = /\[Source\s*(\d+)]/g;
 const LINK = /\[([^\]]+)]\(([^)]+)\)/g;
 

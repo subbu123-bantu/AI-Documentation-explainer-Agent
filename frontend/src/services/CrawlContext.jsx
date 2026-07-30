@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useRef, useCallback } from "react";
+import { createContext, useContext, useState, useRef, useCallback, useMemo } from "react";
 import { crawlWebsiteStream, crawlGitHubStream, crawlPdfStream } from "../api";
 import { formatTime } from "../services/format";
 
@@ -33,7 +33,10 @@ export function CrawlProvider({ children }) {
     cancelRef.current = null;
 
     const type = detectType(url);
-    const typeLabel = type === "github" ? "GitHub repository" : type === "pdf" ? "PDF document" : "Website";
+    let typeLabel;
+    if (type === "github") typeLabel = "GitHub repository";
+    else if (type === "pdf") typeLabel = "PDF document";
+    else typeLabel = "Website";
 
     setCrawl({
       active: true,
@@ -111,8 +114,13 @@ export function CrawlProvider({ children }) {
     setCrawl(initState());
   }, []);
 
+  const ctxValue = useMemo(
+    () => ({ crawl, startCrawl, cancelCrawl, resetCrawl }),
+    [crawl, startCrawl, cancelCrawl, resetCrawl]
+  );
+
   return (
-    <CrawlContext.Provider value={{ crawl, startCrawl, cancelCrawl, resetCrawl }}>
+    <CrawlContext.Provider value={ctxValue}>
       {children}
     </CrawlContext.Provider>
   );

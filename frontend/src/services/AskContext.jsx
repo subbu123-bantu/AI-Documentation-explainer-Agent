@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { askQuestion } from "../api";
 
 const AskContext = createContext(null);
@@ -31,6 +31,8 @@ function saveMessages(messages) {
   } catch { /* ignore */ }
 }
 
+let nextId = Date.now();
+
 export function AskProvider({ children }) {
   const [messages, setMessages] = useState(loadMessages);
   const [loading, setLoading] = useState(false);
@@ -47,7 +49,7 @@ export function AskProvider({ children }) {
     abortRef.current?.abort();
     abortRef.current = null;
 
-    const userMsg = { role: "user", content: text };
+    const userMsg = { id: ++nextId, role: "user", content: text };
     setMessages((prev) => [...prev, userMsg]);
     setLoading(true);
     setError("");
@@ -64,13 +66,13 @@ export function AskProvider({ children }) {
       if (controller.signal.aborted) return;
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: data.answer, sources: data.sources },
+        { id: ++nextId, role: "assistant", content: data.answer, sources: data.sources },
       ]);
     } catch (err) {
       if (controller.signal.aborted) return;
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: `Error: ${err.message}` },
+        { id: ++nextId, role: "assistant", content: `Error: ${err.message}` },
       ]);
     } finally {
       if (!controller.signal.aborted) {
@@ -87,8 +89,13 @@ export function AskProvider({ children }) {
     setError("");
   }, []);
 
+  const ctxValue = useMemo(
+    () => ({ messages, loading, error, sendMessage, clearMessages }),
+    [messages, loading, error, sendMessage, clearMessages]
+  );
+
   return (
-    <AskContext.Provider value={{ messages, loading, error, sendMessage, clearMessages }}>
+    <AskContext.Provider value={ctxValue}>
       {children}
     </AskContext.Provider>
   );

@@ -1,10 +1,10 @@
 import asyncio
 
-from backend.embedding.embedding import get_embeddings
-from backend.database.session import SessionLocal
-from backend.database.models.document import Document
+from backend.utils.embeddings import get_embeddings
+from backend.api.dependencies.database import SessionLocal
+from backend.models.document import Document
 from backend.services.chunking_service import chunk_sections
-from backend.services.qdrant_service import upsert_chunks, delete_chunks
+from backend.repositories.chunk_repo import upsert_chunks, delete_chunks
 
 
 def process_document(url: str, title: str | None, raw_html: str, cleaned_text: str, user_id: int) -> dict:

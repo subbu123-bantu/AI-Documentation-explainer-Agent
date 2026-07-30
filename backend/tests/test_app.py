@@ -3,9 +3,9 @@ from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 
 from backend.main import app
-from backend.auth.deps import get_current_user
-from backend.database.models.user import User
-from backend.database.session import get_db
+from backend.api.dependencies.auth import get_current_user
+from backend.models.user import User
+from backend.api.dependencies.database import get_db
 
 
 def _override_db():

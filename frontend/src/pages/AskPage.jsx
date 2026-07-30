@@ -36,8 +36,8 @@ export default function AskPage() {
           </div>
         )}
 
-        {messages.map((msg, i) => (
-          <div key={`msg-${i}`} className={`msg ${msg.role}`}>
+        {messages.map((msg) => (
+          <div key={msg.id} className={`msg ${msg.role}`}>
             <div className="msg-label">{msg.role === "user" ? "You" : "AI"}</div>
             <div className="msg-content">
               {msg.role === "assistant" ? (

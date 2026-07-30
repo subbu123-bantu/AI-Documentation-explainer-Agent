@@ -1,4 +1,4 @@
-from backend.parser.markdown_parser import extract_text_from_markdown
+from backend.utils.markdown import extract_text_from_markdown
 
 
 def test_markdown_parser_headings():

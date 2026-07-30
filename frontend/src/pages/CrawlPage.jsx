@@ -48,8 +48,6 @@ export default function CrawlPage() {
     setUploadResult(null);
   }
 
-  const hasActiveContent = loading || logs.length > 0 || result || (uploadResult && !Array.isArray(uploadResult));
-
   return (
     <div className="page">
       <h1>Crawl Documentation</h1>
@@ -130,7 +128,7 @@ export default function CrawlPage() {
       {logs.length > 0 && (
         <div className="log-box">
           {logs.map((log, i) => (
-            <div key={`log-${i}`} className={`log-line log-${log.type}`}>
+            <div key={`${log.time}-${i}`} className={`log-line log-${log.type}`}>
               <span className="log-time">{log.time}</span>
               <span className="log-msg">{log.message}</span>
             </div>

@@ -1,6 +1,6 @@
-import { getAccessToken, ensureValidToken, refreshAccessToken, clearTokens } from "./services/token";
+import { getAccessToken, refreshAccessToken, clearTokens } from "./services/token";
 
-export const API_BASE = "/";
+export const API_BASE = "";
 
 async function request(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...options.headers };

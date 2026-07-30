@@ -5,7 +5,7 @@ from typing import Optional
 
 import httpx
 
-from backend.parser.markdown_parser import extract_text_from_markdown
+from backend.utils.markdown import extract_text_from_markdown
 
 logger = logging.getLogger(__name__)
 
@@ -191,7 +191,7 @@ class GitHubAPIClient:
 
 
 async def crawl_github(url: str, token: str | None = None, user_id: int | None = None) -> dict:
-    from backend.crawler.github import GitHubCrawler
+    from backend.services.crawl_service import GitHubCrawler
 
     crawler = GitHubCrawler(token=token, user_id=user_id)
     results = await crawler.crawl(url)
@@ -203,7 +203,7 @@ async def crawl_github(url: str, token: str | None = None, user_id: int | None =
 
 
 async def crawl_github_stream(url: str, token: str | None = None, user_id: int | None = None):
-    from backend.crawler.github import GitHubCrawler
+    from backend.services.crawl_service import GitHubCrawler
 
     crawler = GitHubCrawler(token=token, user_id=user_id)
     async for event in crawler.crawl_stream(url):
