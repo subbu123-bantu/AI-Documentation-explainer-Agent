@@ -14,3 +14,8 @@ class User(Base):
     hashed_password = Column(String(255), nullable=False)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    oauth_github_id = Column(String(128), nullable=True, unique=True)
+    oauth_google_id = Column(String(128), nullable=True, unique=True)
+    oauth_github_token = Column(String(512), nullable=True)
+    oauth_google_token = Column(String(512), nullable=True)

@@ -17,6 +17,7 @@ from backend.api.schemas.job import (
 from backend.models.user import User
 from backend.repositories.document_repo import list_documents, get_document
 from backend.repositories.job_repo import create_job, get_job, list_jobs as repo_list_jobs
+from backend.services.crawl_service import pdf_stream, crawl_pdf_bytes
 from backend.services.github_service import crawl_github_stream
 from backend.api.dependencies.auth import get_current_user, resolve_user_from_token
 from backend.workers.worker import get_worker
@@ -41,9 +42,9 @@ async def crawl(
     try:
         uid: int = cast(int, user.id)
         if _is_github_url(request.url):
-            job = create_job(db, uid, "github_crawl", url=request.url, gh_token=request.token if hasattr(request, "token") else None)
+            job = create_job(db, uid, "github_crawl", url=request.url, gh_token=request.token if hasattr(request, "token") else None, store=request.store, version=request.version)
         else:
-            job = create_job(db, uid, "web_crawl", url=request.url)
+            job = create_job(db, uid, "web_crawl", url=request.url, store=request.store, version=request.version)
         get_worker().enqueue(job.id)
         return CrawlJobCreateResponse(id=job.id, status="pending", message="Crawl job created")
     except Exception as e:
@@ -52,17 +53,22 @@ async def crawl(
 
 @router.get("/crawl/stream")
 @traceable(run_type="chain", name="crawl_stream_endpoint")
-async def crawl_stream(url: Annotated[str, Query()], token: Annotated[str | None, Query()] = None):
+async def crawl_stream(
+    url: Annotated[str, Query()],
+    token: Annotated[str | None, Query()] = None,
+    store: Annotated[str | None, Query()] = None,
+    version: Annotated[str | None, Query()] = None,
+):
     current_user = resolve_user_from_token(token)
     uid: int = cast(int, current_user.id)
 
     async def event_generator():
         if _is_github_url(url):
-            async for event in crawl_github_stream(url, user_id=uid):
+            async for event in crawl_github_stream(url, user_id=uid, store=store, version=version):
                 yield f"data: {json.dumps(event)}\n\n"
         else:
             from backend.services.crawl_service import _crawl_stream
-            async for event in _crawl_stream(url, user_id=uid):
+            async for event in _crawl_stream(url, user_id=uid, store=store, version=version):
                 yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(event_generator(), media_type=STREAM_MEDIA_TYPE)
@@ -77,7 +83,7 @@ async def crawl_github_endpoint(
 ):
     try:
         uid: int = cast(int, user.id)
-        job = create_job(db, uid, "github_crawl", url=request.url, gh_token=request.token)
+        job = create_job(db, uid, "github_crawl", url=request.url, gh_token=request.token, store=request.store, version=request.version)
         get_worker().enqueue(job.id)
         return CrawlJobCreateResponse(id=job.id, status="pending", message="GitHub crawl job created")
     except Exception as e:
@@ -93,7 +99,7 @@ async def crawl_pdf_endpoint(
 ):
     try:
         uid: int = cast(int, user.id)
-        job = create_job(db, uid, "pdf_crawl", url=request.url)
+        job = create_job(db, uid, "pdf_crawl", url=request.url, store=request.store, version=request.version)
         get_worker().enqueue(job.id)
         return CrawlJobCreateResponse(id=job.id, status="pending", message="PDF crawl job created")
     except Exception as e:
@@ -102,13 +108,17 @@ async def crawl_pdf_endpoint(
 
 @router.get("/crawl/pdf/stream")
 @traceable(run_type="chain", name="crawl_pdf_stream_endpoint")
-async def crawl_pdf_stream_endpoint(url: Annotated[str, Query()], token: Annotated[str | None, Query()] = None):
+async def crawl_pdf_stream_endpoint(
+    url: Annotated[str, Query()],
+    token: Annotated[str | None, Query()] = None,
+    store: Annotated[str | None, Query()] = None,
+    version: Annotated[str | None, Query()] = None,
+):
     current_user = resolve_user_from_token(token)
     uid: int = cast(int, current_user.id)
 
     async def event_generator():
-        from backend.services.crawl_service import pdf_stream
-        async for event in pdf_stream(url, uid):
+        async for event in pdf_stream(url, uid, store=store, version=version):
             yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(event_generator(), media_type=STREAM_MEDIA_TYPE)
@@ -124,7 +134,6 @@ async def crawl_pdf_upload(
         raise HTTPException(status_code=400, detail="Only PDF files are allowed")
     try:
         data = await file.read()
-        from backend.services.crawl_service import crawl_pdf_bytes
         result = await crawl_pdf_bytes(file.filename, data, cast(int, user.id))
         return result
     except Exception as e:
@@ -137,12 +146,14 @@ async def crawl_github_stream_endpoint(
     url: Annotated[str, Query()],
     token: Annotated[str | None, Query()] = None,
     gh_token: Annotated[str | None, Query()] = None,
+    store: Annotated[str | None, Query()] = None,
+    version: Annotated[str | None, Query()] = None,
 ):
     current_user = resolve_user_from_token(token)
     uid: int = cast(int, current_user.id)
 
     async def event_generator():
-        async for event in crawl_github_stream(url, gh_token, uid):
+        async for event in crawl_github_stream(url, gh_token, uid, store=store, version=version):
             yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(event_generator(), media_type=STREAM_MEDIA_TYPE)

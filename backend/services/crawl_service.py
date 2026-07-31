@@ -20,9 +20,11 @@ logger = logging.getLogger(__name__)
 # ─── GitHub Crawler ───
 
 class GitHubCrawler:
-    def __init__(self, token=None, user_id=None):
+    def __init__(self, token=None, user_id=None, store=None, version=None):
         self.api = GitHubAPIClient(token=token)
         self.user_id = user_id
+        self.store = store
+        self.version = version
 
     @property
     def branch(self):
@@ -71,6 +73,10 @@ class GitHubCrawler:
         except Exception as e:
             logger.warning("Wiki fetch failed: %s", e)
 
+        docs_items = [it for it in items if it.get("file_path", "").startswith("docs/")]
+        other_items = [it for it in items if not it.get("file_path", "").startswith("docs/")]
+        items = docs_items + other_items
+
         return items, events
 
     async def _process_item(self, item: dict, i: int, total: int):
@@ -85,6 +91,9 @@ class GitHubCrawler:
                 None, process_document,
                 item["url"], item["title"], item["content"],
                 item.get("cleaned_text") or "", self.user_id,
+                item.get("repo", ""), item.get("branch", ""),
+                item.get("commit", ""), item.get("file_path", ""),
+                self.store, self.version,
             )
             item["_processed"] = result
             yield {
@@ -95,6 +104,10 @@ class GitHubCrawler:
                 "chunks": result.get("chunks"),
                 "index": i,
                 "total": total,
+                "repo": item.get("repo", ""),
+                "branch": item.get("branch", ""),
+                "commit": item.get("commit", ""),
+                "file_path": item.get("file_path", ""),
             }
         except Exception as e:
             item["_error"] = str(e)
@@ -105,6 +118,10 @@ class GitHubCrawler:
         branch_label = f" (branch: {self.api.branch})" if self.api.branch else ""
 
         yield {"type": "discovering", "message": f"Discovering files in {owner}/{repo}{branch_label}..."}
+
+        await self.api._resolve_commit(owner, repo)
+        if self.api.commit_sha:
+            yield {"type": "info", "message": f"Commit: {self.api.commit_sha[:7]}"}
 
         items, discovery_events = await self._discover_items(owner, repo, subpath)
         for event in discovery_events:
@@ -136,7 +153,7 @@ async def crawl(url: str, user_id: int) -> list[dict]:
     return results
 
 
-async def _process_single_result(result, user_id: int, completed: int, total, results: list[dict]):
+async def _process_single_result(result, user_id: int, completed: int, total, results: list[dict], store=None, version=None):
     if not result.success:
         yield {"type": "error", "url": result.url, "error": result.error_message, "index": completed, "total": total}
         return
@@ -155,13 +172,15 @@ async def _process_single_result(result, user_id: int, completed: int, total, re
         title=title,
         markdown=markdown,
         user_id=user_id,
+        store=store,
+        version=version,
     )
     entry = {"url": result.url, "title": title, "_processed": processed}
     results.append(entry)
     yield {"type": "processed", "url": result.url, "title": title, "document_id": processed.get("document_id"), "chunks": processed.get("chunks"), "index": completed, "total": total}
 
 
-async def _crawl_llms(url: str, results: list[dict], user_id: int):
+async def _crawl_llms(url: str, results: list[dict], user_id: int, store=None, version=None):
     llms_pages = await discover_pages_from_llms(url)
     pages_list = list(llms_pages)[:MAX_PAGES]
     total = len(pages_list)
@@ -175,11 +194,11 @@ async def _crawl_llms(url: str, results: list[dict], user_id: int):
         completed = 0
         async for result in await crawler.arun_many(pages_list, config=run_config):
             completed += 1
-            async for event in _process_single_result(result, user_id, completed, total, results):
+            async for event in _process_single_result(result, user_id, completed, total, results, store=store, version=version):
                 yield event
 
 
-async def _crawl_deep(url: str, results: list[dict], user_id: int):
+async def _crawl_deep(url: str, results: list[dict], user_id: int, store=None, version=None):
     yield {"type": "discovering", "message": "No llms.txt found, using crawl4ai deep crawl..."}
 
     strategy = BFSDeepCrawlStrategy(
@@ -199,11 +218,11 @@ async def _crawl_deep(url: str, results: list[dict], user_id: int):
         async for result in await crawler.arun(url, config=config):
             completed += 1
             total = "?"
-            async for event in _process_single_result(result, user_id, completed, total, results):
+            async for event in _process_single_result(result, user_id, completed, total, results, store=store, version=version):
                 yield event
 
 
-async def _crawl_stream(url: str, results: list[dict] | None = None, user_id: int | None = None):
+async def _crawl_stream(url: str, results: list[dict] | None = None, user_id: int | None = None, store=None, version=None):
     if results is None:
         results = []
 
@@ -216,10 +235,10 @@ async def _crawl_stream(url: str, results: list[dict] | None = None, user_id: in
         return
 
     if llms_pages:
-        async for event in _crawl_llms(url, results, user_id):
+        async for event in _crawl_llms(url, results, user_id, store=store, version=version):
             yield event
     else:
-        async for event in _crawl_deep(url, results, user_id):
+        async for event in _crawl_deep(url, results, user_id, store=store, version=version):
             yield event
 
     yield {"type": "done", "results": results, "message": f"Crawled {len(results)} page(s)"}
@@ -245,7 +264,7 @@ def _extract_text_from_bytes(data: bytes) -> str:
     return "\n\n".join(pages)
 
 
-async def crawl_pdf(url: str, user_id: int) -> dict:
+async def crawl_pdf(url: str, user_id: int, store=None, version=None) -> dict:
     text = await download_and_extract_pdf(url)
 
     title = url.rstrip("/").split("/")[-1]
@@ -258,12 +277,14 @@ async def crawl_pdf(url: str, user_id: int) -> dict:
         raw_html="",
         cleaned_text=text,
         user_id=user_id,
+        store=store,
+        version=version,
     )
 
     return {"url": url, "title": title, "_processed": result}
 
 
-async def crawl_pdf_bytes(filename: str, data: bytes, user_id: int) -> dict:
+async def crawl_pdf_bytes(filename: str, data: bytes, user_id: int, store=None, version=None) -> dict:
     text = _extract_text_from_bytes(data)
 
     filer_url = await upload_file(filename, data)
@@ -276,15 +297,17 @@ async def crawl_pdf_bytes(filename: str, data: bytes, user_id: int) -> dict:
         raw_html="",
         cleaned_text=text,
         user_id=user_id,
+        store=store,
+        version=version,
     )
 
     return {"url": filer_url, "title": title, "_processed": result}
 
 
-async def pdf_stream(url: str, user_id: int):
+async def pdf_stream(url: str, user_id: int, store=None, version=None):
     try:
         yield {"type": "discovering", "message": "Downloading PDF: " + url}
-        result = await crawl_pdf(url, user_id)
+        result = await crawl_pdf(url, user_id, store=store, version=version)
         processed = result["_processed"]
         yield {
             "type": "processed",

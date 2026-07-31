@@ -2,7 +2,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import backend.models.document
+import backend.models.embedding_config
 import backend.models.job
+import backend.models.token
 import backend.models.user
 from backend.core.config import DATABASE_URL
 from backend.models.base import Base

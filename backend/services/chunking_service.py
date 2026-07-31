@@ -5,13 +5,33 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 _splitter = RecursiveCharacterTextSplitter(
     chunk_size=1500,
     chunk_overlap=300,
-    separators=["\n```\n", "\n\n", "\n", ". ", " ", ""],
+    separators=["\n\n", "\n", ". ", " ", ""],
 )
 
-_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+)", re.MULTILINE)
-
+_MD_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+#+\s*)?$", re.MULTILINE)
+_HTML_HEADING_RE = re.compile(
+    r"<h([1-6])(?:\s+[^>]*)?>(.*?)</h\1>", re.IGNORECASE | re.DOTALL
+)
+_CODE_BLOCK_RE = re.compile(r"```[\s\S]*?```|`[^`\n]+`")
 _TABLE_ROW = re.compile(r"^\|.+\|$")
 _TABLE_SEP = re.compile(r"^\|[-:| ]+\|$")
+
+
+def _protect_code_blocks(text: str) -> tuple[str, list[str]]:
+    blocks = []
+    def _repl(m):
+        idx = len(blocks)
+        placeholder = f"\x00CODE_{idx}\x00"
+        blocks.append(m.group(0))
+        return placeholder
+    protected = _CODE_BLOCK_RE.sub(_repl, text)
+    return protected, blocks
+
+
+def _restore_code_blocks(text: str, blocks: list[str]) -> str:
+    for idx, block in enumerate(blocks):
+        text = text.replace(f"\x00CODE_{idx}\x00", block)
+    return text
 
 
 def extract_tables(text: str) -> list[str]:
@@ -30,77 +50,95 @@ def extract_tables(text: str) -> list[str]:
     return tables
 
 
-def _replace_tables_with_placeholders(text: str) -> tuple[str, list[str]]:
+def _protect_tables(text: str) -> tuple[str, list[str]]:
     tables = extract_tables(text)
     for idx, table in enumerate(tables):
-        placeholder = f"\n\n__TABLE_{idx}__\n\n"
-        text = text.replace(table, placeholder, 1)
+        text = text.replace(table, f"\x00TABLE_{idx}\x00", 1)
     return text, tables
 
 
-def extract_sections(text: str) -> list[dict]:
+def _detect_headings(text: str) -> list[tuple[int, int, str]]:
+    headings = []
+    for m in _MD_HEADING_RE.finditer(text):
+        level = len(m.group(1))
+        title = m.group(2).strip()
+        headings.append((m.start(), m.end(), level, title))
+
+    for m in _HTML_HEADING_RE.finditer(text):
+        level = int(m.group(1))
+        title = m.group(2).strip()
+        headings.append((m.start(), m.end(), level, title))
+
+    headings.sort(key=lambda x: x[0])
+    return headings
+
+
+def _build_sections(text: str) -> list[dict]:
+    protected, code_blocks = _protect_code_blocks(text)
+    protected, tables = _protect_tables(protected)
+
+    headings = _detect_headings(protected)
+    if not headings:
+        return [{"heading": "Introduction", "content": _restore_code_blocks(protected, code_blocks)}]
+
+    heading_stack: list[tuple[int, str]] = []
     sections = []
     pos = 0
 
-    for match in _HEADING_RE.finditer(text):
-        before = text[pos : match.start()].strip()
+    for start, end, level, title in headings:
+        before = protected[pos:start].strip()
         if before:
-            heading = sections[-1]["heading"] if sections else "Introduction"
-            sections.append({"heading": heading, "content": before})
+            restored = _restore_code_blocks(before, code_blocks)
+            current_path = " > ".join(h for _, h in heading_stack) if heading_stack else "Introduction"
+            sections.append({"heading": current_path, "content": restored})
 
-        sections.append({"heading": match.group(2).strip(), "content": ""})
-        pos = match.end()
+        while heading_stack and heading_stack[-1][0] >= level:
+            heading_stack.pop()
+        heading_stack.append((level, title))
 
-    rest = text[pos:].strip()
+        pos = end
+
+    rest = protected[pos:].strip()
     if rest:
-        heading = sections[-1]["heading"] if sections else "Introduction"
-        sections.append({"heading": heading, "content": rest})
+        restored = _restore_code_blocks(rest, code_blocks)
+        current_path = " > ".join(h for _, h in heading_stack) if heading_stack else "Introduction"
+        sections.append({"heading": current_path, "content": restored})
 
     merged = []
     for s in sections:
         if merged and merged[-1]["heading"] == s["heading"]:
-            merged[-1]["content"] += "\n" + s["content"]
+            merged[-1]["content"] += "\n\n" + s["content"]
         else:
             merged.append(s)
 
     return merged
 
 
-def _split_content(content: str, heading: str, _tables: list[str] | None = None) -> list[dict]:
-    content, found_tables = _replace_tables_with_placeholders(content)
-    all_tables = found_tables
+def _split_long_content(content: str, heading: str) -> list[dict]:
+    protected, code_blocks = _protect_code_blocks(content)
+    protected, tables = _protect_tables(protected)
 
     chunks = []
-    placeholder_re = re.compile(r"__TABLE_(\d+)__")
-
-    for part in _splitter.split_text(content):
+    for part in _splitter.split_text(protected):
         stripped = part.strip()
         if not stripped:
             continue
-
-        def _replace_placeholder(m):
-            idx = int(m.group(1))
-            if idx < len(all_tables):
-                return all_tables[idx]
-            return m.group(0)
-
-        restored = placeholder_re.sub(_replace_placeholder, stripped)
-        chunks.append({
-            "content": restored,
-            "section": heading,
-        })
+        restored = _restore_code_blocks(stripped, code_blocks)
+        chunks.append({"content": restored, "section": heading})
 
     return chunks
 
 
 def chunk_sections(text: str) -> list[dict]:
-    sections = extract_sections(text)
+    sections = _build_sections(text)
     chunks = []
     for section in sections:
         heading = section["heading"]
         content = section["content"]
         if not content.strip():
             continue
-        combined = f"# {heading}\n\n{content}"
-        chunks.extend(_split_content(combined, heading, []))
+        if len(content) > 2000:
+            chunks.extend(_split_long_content(content, heading))
+        else:
+            chunks.append({"content": content, "section": heading})
     return chunks

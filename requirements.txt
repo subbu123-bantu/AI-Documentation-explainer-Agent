@@ -65,3 +65,17 @@ sentence-transformers
 # PDF Parsing
 # ==========================
 pypdf
+
+# ==========================
+# Observability
+# ==========================
+prometheus-client
+opentelemetry-api
+opentelemetry-sdk
+opentelemetry-exporter-otlp-proto-http
+opentelemetry-instrumentation-fastapi
+
+# ==========================
+# Caching
+# ==========================
+redis

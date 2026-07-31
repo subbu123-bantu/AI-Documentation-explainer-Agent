@@ -15,7 +15,7 @@ router = APIRouter()
 @router.post("/ask")
 @traceable(run_type="chain", name="ask_endpoint")
 async def ask_endpoint(req: QueryRequest, user: Annotated[User, Depends(get_current_user)]):
-    results = search(req.query, user.id)
+    results = search(req.query, user.id, store=req.store, version=req.version)
 
     answer = await ask(req.query, results, history=[m.model_dump() for m in req.history])
 
@@ -28,6 +28,6 @@ async def ask_endpoint(req: QueryRequest, user: Annotated[User, Depends(get_curr
 @router.post("/search")
 @traceable(run_type="chain", name="search_endpoint")
 def search_endpoint(req: SearchRequest, user: Annotated[User, Depends(get_current_user)]):
-    results = search(req.query, user.id)
+    results = search(req.query, user.id, store=req.store, version=req.version)
     sources = format_sources(results) if results else []
     return {"results": sources}

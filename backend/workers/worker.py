@@ -54,12 +54,15 @@ class JobWorker:
 
             update_job(db, job_id, status="running")
 
+            store = job.store or None
+            version = job.version or None
+
             if job.type == "web_crawl":
-                generator = _crawl_stream(job.url, user_id=job.user_id)
+                generator = _crawl_stream(job.url, user_id=job.user_id, store=store, version=version)
             elif job.type == "github_crawl":
-                generator = crawl_github_stream(job.url, job.gh_token or None, job.user_id)
+                generator = crawl_github_stream(job.url, job.gh_token or None, job.user_id, store=store, version=version)
             elif job.type == "pdf_crawl":
-                generator = pdf_stream(job.url, job.user_id)
+                generator = pdf_stream(job.url, job.user_id, store=store, version=version)
             else:
                 update_job(db, job_id, status="failed", error=f"Unknown job type: {job.type}")
                 return

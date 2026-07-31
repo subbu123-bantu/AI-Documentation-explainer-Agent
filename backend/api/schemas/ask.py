@@ -9,7 +9,11 @@ class Message(BaseModel):
 class QueryRequest(BaseModel):
     query: str
     history: list[Message] = []
+    store: str | None = None
+    version: str | None = None
 
 
 class SearchRequest(BaseModel):
     query: str
+    store: str | None = None
+    version: str | None = None

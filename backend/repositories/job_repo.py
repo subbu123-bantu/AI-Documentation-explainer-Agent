@@ -9,8 +9,10 @@ def create_job(
     type: str,
     url: str | None = None,
     gh_token: str | None = None,
+    store: str | None = None,
+    version: str | None = None,
 ) -> Job:
-    job = Job(user_id=user_id, type=type, url=url, gh_token=gh_token)
+    job = Job(user_id=user_id, type=type, url=url, gh_token=gh_token, store=store, version=version)
     db.add(job)
     db.commit()
     db.refresh(job)

@@ -1,13 +1,26 @@
 import asyncio
+import os
 
-from backend.utils.embeddings import get_embeddings
 from backend.api.dependencies.database import SessionLocal
 from backend.models.document import Document
-from backend.services.chunking_service import chunk_sections
 from backend.repositories.chunk_repo import upsert_chunks, delete_chunks
+from backend.services.chunking_service import chunk_sections
+from backend.utils.embeddings import cached_embed_documents
 
 
-def process_document(url: str, title: str | None, raw_html: str, cleaned_text: str, user_id: int) -> dict:
+def process_document(
+    url: str,
+    title: str | None,
+    raw_html: str,
+    cleaned_text: str,
+    user_id: int,
+    repo: str = "",
+    branch: str = "",
+    commit: str = "",
+    file_path: str = "",
+    store: str | None = None,
+    version: str | None = None,
+) -> dict:
     cleaned = cleaned_text
 
     db = SessionLocal()
@@ -33,13 +46,19 @@ def process_document(url: str, title: str | None, raw_html: str, cleaned_text: s
     chunks = chunk_sections(cleaned)
     if chunks:
         contents = [c["content"] for c in chunks]
-        vectors = get_embeddings().embed_documents(contents)
-        upsert_chunks(url, title, chunks, vectors, user_id)
+        vectors = cached_embed_documents(contents)
+        model_key = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
+        upsert_chunks(
+            url, title, chunks, vectors, user_id,
+            embedding_model=model_key,
+            repo=repo, branch=branch, commit=commit, file_path=file_path,
+            store=store, version=version,
+        )
 
     return {"document_id": doc.id if doc else None, "chunks": len(chunks)}
 
 
-async def process_crawl_result(url: str, title: str, markdown: str, user_id: int) -> dict:
+async def process_crawl_result(url: str, title: str, markdown: str, user_id: int, store: str | None = None, version: str | None = None) -> dict:
     loop = asyncio.get_running_loop()
 
     def _sync_process():
@@ -49,6 +68,8 @@ async def process_crawl_result(url: str, title: str, markdown: str, user_id: int
             raw_html=markdown,
             cleaned_text=markdown,
             user_id=user_id,
+            store=store,
+            version=version,
         )
 
     return await loop.run_in_executor(None, _sync_process)

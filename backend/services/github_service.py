@@ -5,17 +5,40 @@ from typing import Optional
 
 import httpx
 
+from backend.core.redis import get_cached_github_commit, cache_github_commit
 from backend.utils.markdown import extract_text_from_markdown
 
 logger = logging.getLogger(__name__)
 
 GITHUB_API_BASE = "https://api.github.com"
 
+_IGNORE_DIRS = frozenset({
+    "node_modules", "__pycache__", ".git", ".venv", "venv", ".env",
+    "dist", "build", ".next", ".cache", "target", "bin", "obj",
+    "vendor", ".bundle", "eggs", ".eggs", "site-packages",
+    ".github", ".vscode", ".idea", "coverage", ".nyc_output",
+})
+
+_BINARY_EXTENSIONS = frozenset({
+    ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".svg",
+    ".woff", ".woff2", ".ttf", ".eot", ".otf",
+    ".zip", ".tar", ".gz", ".bz2", ".7z", ".rar",
+    ".exe", ".dll", ".so", ".dylib", ".wasm",
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+    ".mp3", ".mp4", ".avi", ".mov", ".wav", ".flac",
+    ".ttf", ".eot", ".woff", ".woff2",
+    ".ico", ".icns",
+    ".pyc", ".pyo", ".pyd",
+    ".o", ".a", ".lib", ".obj",
+    ".DS_Store", ".gitkeep",
+})
+
 
 class GitHubAPIClient:
     def __init__(self, token: Optional[str] = None):
         self.token = token or os.getenv("GITHUB_TOKEN")
         self.branch: str | None = None
+        self.commit_sha: str | None = None
         self._client: httpx.AsyncClient | None = None
         self.headers = {"Accept": "application/vnd.github.v3+json"}
         if self.token:
@@ -48,6 +71,23 @@ class GitHubAPIClient:
         self.branch = branch
         return owner, repo, subpath
 
+    async def _resolve_commit(self, owner: str, repo: str):
+        if self.commit_sha:
+            return
+        try:
+            cached = await get_cached_github_commit(owner, repo, self.branch)
+            if cached:
+                self.commit_sha = cached
+                return
+            ref = self.branch or "HEAD"
+            data = await self._github_get(f"repos/{owner}/{repo}/commits/{ref}?per_page=1")
+            if data and isinstance(data, dict):
+                self.commit_sha = data.get("sha", "")
+                if self.commit_sha:
+                    await cache_github_commit(owner, repo, self.branch, self.commit_sha)
+        except Exception:
+            logger.warning("Failed to resolve commit SHA for %s/%s", owner, repo)
+
     def _ref_params(self) -> dict:
         return {"ref": self.branch} if self.branch else {}
 
@@ -73,11 +113,24 @@ class GitHubAPIClient:
             return None
 
     @staticmethod
+    def _should_skip_path(path: str) -> bool:
+        segments = path.replace("\\", "/").split("/")
+        return any(seg in _IGNORE_DIRS for seg in segments)
+
+    @staticmethod
+    def _is_binary(name: str) -> bool:
+        _, ext = os.path.splitext(name.lower())
+        return ext in _BINARY_EXTENSIONS or ext == ""
+
+    @staticmethod
     def _is_markdown_file(name: str) -> bool:
         return name.lower().endswith((".md", ".mdx", ".markdown", ".rst"))
 
     @staticmethod
-    def _is_doc_file(name: str) -> bool:
+    def _is_doc_file(name: str, path: str = "") -> bool:
+        if GitHubAPIClient._is_binary(name):
+            return False
+
         doc_extensions = (".md", ".mdx", ".rst", ".txt", ".markdown")
         code_extensions = (
             ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".rs", ".rb",
@@ -86,21 +139,19 @@ class GitHubAPIClient:
             ".cfg", ".ini", ".conf", ".sql", ".css", ".scss", ".less", ".html",
             ".vue", ".svelte", ".dockerfile", ".makefile",
         )
-        skip_patterns = (
-            ".github", "node_modules", "__pycache__", ".git",
-            ".venv", "venv", ".env", "dist", "build", ".next",
-            "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
-        )
-        ext = f".{name.lower().rsplit('.', 1)[-1]}" if "." in name else f".{name.lower()}"
+        ext = f".{name.lower().rsplit('.', 1)[-1]}" if "." in name else ""
         return (
             (ext in doc_extensions or ext in code_extensions)
-            and not any(p in name for p in skip_patterns)
+            and not GitHubAPIClient._should_skip_path(path or name)
             and not name.startswith(".")
         )
 
-    async def _process_github_file(self, owner: str, repo: str, data: dict) -> dict | None:
+    async def _process_github_file(self, owner: str, repo: str, data: dict, path_prefix: str = "") -> dict | None:
         name: str = data.get("name", "")
-        if not self._is_doc_file(name):
+        file_path: str = data.get("path", name)
+        full_path = f"{path_prefix}/{file_path}".strip("/") if path_prefix else file_path
+
+        if not self._is_doc_file(name, full_path):
             return None
 
         download_url = data.get("download_url")
@@ -117,11 +168,20 @@ class GitHubAPIClient:
             cleaned = raw
 
         branch = self.branch or "main"
+        html_url = data.get(
+            "html_url",
+            f"https://github.com/{owner}/{repo}/blob/{branch}/{file_path}",
+        )
+
         return {
-            "url": data.get("html_url", f"https://github.com/{owner}/{repo}/blob/{branch}/{data.get('path', '')}"),
+            "url": html_url,
             "title": name,
             "content": raw,
             "cleaned_text": cleaned,
+            "repo": f"{owner}/{repo}",
+            "branch": branch,
+            "commit": self.commit_sha or "",
+            "file_path": file_path,
         }
 
     async def _fetch_readme(self, owner: str, repo: str) -> dict | None:
@@ -136,7 +196,7 @@ class GitHubAPIClient:
             return None
         return await self._process_github_file(owner, repo, data)
 
-    async def _fetch_directory(self, owner: str, repo: str, path: str) -> list[dict]:
+    async def _fetch_directory(self, owner: str, repo: str, path: str, path_prefix: str = "") -> list[dict]:
         try:
             data = await self._github_get(f"repos/{owner}/{repo}/contents/{path}")
         except Exception:
@@ -145,18 +205,32 @@ class GitHubAPIClient:
         if not data or not isinstance(data, list):
             return []
 
-        results = []
+        dirs = []
+        files = []
         for item in data:
             if not isinstance(item, dict):
                 continue
+            item_path = item.get("path", "")
+            if self._should_skip_path(item_path):
+                continue
+            if item.get("type") == "dir":
+                dirs.append(item)
+            else:
+                files.append(item)
+
+        results = []
+        for item in files:
             try:
-                if item.get("type") == "file":
-                    file_data = await self._process_github_file(owner, repo, item)
-                    if file_data:
-                        results.append(file_data)
-                elif item.get("type") == "dir":
-                    nested = await self._fetch_directory(owner, repo, item["path"])
-                    results.extend(nested)
+                file_data = await self._process_github_file(owner, repo, item, path_prefix)
+                if file_data:
+                    results.append(file_data)
+            except Exception:
+                continue
+
+        for item in dirs:
+            try:
+                nested = await self._fetch_directory(owner, repo, item["path"], path_prefix)
+                results.extend(nested)
             except Exception:
                 continue
 
@@ -186,14 +260,18 @@ class GitHubAPIClient:
                 "title": name,
                 "content": raw,
                 "cleaned_text": cleaned,
+                "repo": f"{owner}/{repo}",
+                "branch": self.branch or "main",
+                "commit": self.commit_sha or "",
+                "file_path": f"wiki/{name}",
             })
         return results
 
 
-async def crawl_github(url: str, token: str | None = None, user_id: int | None = None) -> dict:
+async def crawl_github(url: str, token: str | None = None, user_id: int | None = None, store: str | None = None, version: str | None = None) -> dict:
     from backend.services.crawl_service import GitHubCrawler
 
-    crawler = GitHubCrawler(token=token, user_id=user_id)
+    crawler = GitHubCrawler(token=token, user_id=user_id, store=store, version=version)
     results = await crawler.crawl(url)
     return {
         "url": url,
@@ -202,9 +280,9 @@ async def crawl_github(url: str, token: str | None = None, user_id: int | None =
     }
 
 
-async def crawl_github_stream(url: str, token: str | None = None, user_id: int | None = None):
+async def crawl_github_stream(url: str, token: str | None = None, user_id: int | None = None, store: str | None = None, version: str | None = None):
     from backend.services.crawl_service import GitHubCrawler
 
-    crawler = GitHubCrawler(token=token, user_id=user_id)
+    crawler = GitHubCrawler(token=token, user_id=user_id, store=store, version=version)
     async for event in crawler.crawl_stream(url):
         yield event

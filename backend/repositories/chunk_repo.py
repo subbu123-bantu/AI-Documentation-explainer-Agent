@@ -1,12 +1,13 @@
 import hashlib
+import os
 import time
 from urllib.parse import urlparse
 
 from qdrant_client import QdrantClient
 from qdrant_client.http import models
 from qdrant_client.http.models import Distance, VectorParams
-
-from backend.core.config import QDRANT_HOST, QDRANT_PORT, QDRANT_COLLECTION, VECTOR_SIZE
+from backend.utils.embeddings import get_model_config
+from backend.core.config import QDRANT_HOST, QDRANT_PORT, QDRANT_COLLECTION, EMBEDDING_MODEL, get_vector_size
 
 _client: QdrantClient | None = None
 
@@ -27,7 +28,7 @@ def ensure_collection():
             if QDRANT_COLLECTION not in names:
                 client.create_collection(
                     collection_name=QDRANT_COLLECTION,
-                    vectors_config=VectorParams(size=VECTOR_SIZE, distance=Distance.COSINE),
+                    vectors_config=VectorParams(size=get_vector_size(), distance=Distance.COSINE),
                 )
             return
         except Exception:
@@ -57,12 +58,22 @@ def upsert_chunks(
     chunks: list[dict],
     vectors: list[list[float]],
     user_id: int,
+    embedding_model: str | None = None,
+    repo: str = "",
+    branch: str = "",
+    commit: str = "",
+    file_path: str = "",
+    store: str | None = None,
+    version: str | None = None,
 ):
     if not chunks or not vectors:
         return
     ensure_collection()
     client = get_client()
     source = _extract_source(url)
+    model_info = get_model_config(embedding_model) if embedding_model else get_model_config()
+    ext = os.path.splitext(file_path)[1].lower().lstrip(".") if file_path else ""
+    doc_type = ext if ext else "web"
     points = []
     for i, (chunk, vec) in enumerate(zip(chunks, vectors)):
         points.append(
@@ -76,6 +87,15 @@ def upsert_chunks(
                     "content": chunk["content"],
                     "source": source,
                     "user_id": user_id,
+                    "embedding_model": model_info.model_key,
+                    "embedding_dimension": model_info.dimension,
+                    "repo": repo,
+                    "branch": branch,
+                    "commit": commit,
+                    "file_path": file_path,
+                    "doc_type": doc_type,
+                    "store": store or "",
+                    "version": version or "",
                 },
             )
         )
@@ -102,20 +122,64 @@ def delete_chunks(url: str, user_id: int):
     )
 
 
-def search(query_vector: list[float], user_id: int, limit: int = 10) -> list[dict]:
-    ensure_collection()
+def ensure_payload_indexes():
     client = get_client()
+    indexed = set()
+    try:
+        info = client.get_collection(QDRANT_COLLECTION)
+        if info.payload_schema:
+            indexed = {s.name for s in info.payload_schema if hasattr(s, "name")}
+    except Exception:
+        pass
+    to_index = ["store", "version", "repo", "branch", "source", "doc_type", "file_path"]
+    for field in to_index:
+        if field not in indexed:
+            try:
+                client.create_payload_index(
+                    collection_name=QDRANT_COLLECTION,
+                    field_name=field,
+                    field_type=models.PayloadSchemaType.KEYWORD,
+                )
+            except Exception:
+                pass
+
+
+def search(
+    query_vector: list[float],
+    user_id: int,
+    limit: int = 10,
+    store: str | None = None,
+    version: str | None = None,
+) -> list[dict]:
+    ensure_collection()
+    ensure_payload_indexes()
+    client = get_client()
+
+    conditions = [
+        models.FieldCondition(
+            key="user_id",
+            match=models.MatchValue(value=user_id),
+        )
+    ]
+    if store:
+        conditions.append(
+            models.FieldCondition(
+                key="store",
+                match=models.MatchValue(value=store),
+            )
+        )
+    if version:
+        conditions.append(
+            models.FieldCondition(
+                key="version",
+                match=models.MatchValue(value=version),
+            )
+        )
+
     result = client.query_points(
         collection_name=QDRANT_COLLECTION,
         query=query_vector,
-        query_filter=models.Filter(
-            must=[
-                models.FieldCondition(
-                    key="user_id",
-                    match=models.MatchValue(value=user_id),
-                )
-            ]
-        ),
+        query_filter=models.Filter(must=conditions),
         limit=limit,
     )
     points = result.points
@@ -127,6 +191,13 @@ def search(query_vector: list[float], user_id: int, limit: int = 10) -> list[dic
             "content": r.payload.get("content", ""),
             "source": r.payload.get("source", ""),
             "score": round(r.score, 4),
+            "repo": r.payload.get("repo", ""),
+            "branch": r.payload.get("branch", ""),
+            "commit": r.payload.get("commit", ""),
+            "file_path": r.payload.get("file_path", ""),
+            "doc_type": r.payload.get("doc_type", ""),
+            "store": r.payload.get("store", ""),
+            "version": r.payload.get("version", ""),
         }
         for r in points
     ]

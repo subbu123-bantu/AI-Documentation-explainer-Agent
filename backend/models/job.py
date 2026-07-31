@@ -18,6 +18,8 @@ class Job(Base):
     type = Column(String(32), nullable=False)
     url = Column(Text, nullable=True)
     gh_token = Column(String(255), nullable=True)
+    store = Column(String(128), nullable=True)
+    version = Column(String(64), nullable=True)
     status = Column(String(16), nullable=False, default="pending", index=True)
     progress = Column(Integer, nullable=False, default=0)
     total = Column(Integer, nullable=False, default=0)
