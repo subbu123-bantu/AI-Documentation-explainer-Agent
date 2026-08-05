@@ -73,7 +73,11 @@ export function CrawlProvider({ children }) {
           addLog("warn", `[${event.index + 1}/${event.total}] Filtered: ${event.title || event.url}`);
           break;
         case "error":
-          addLog("error", `[${event.index + 1}/${event.total}] Failed: ${event.url} — ${event.error}`);
+          if (event.url) {
+            addLog("error", `[${event.index + 1}/${event.total}] Failed: ${event.url} — ${event.error}`);
+          } else {
+            addLog("error", event.error || event.message || "Crawl failed");
+          }
           break;
         default:
           if (event.message) addLog("info", event.message);

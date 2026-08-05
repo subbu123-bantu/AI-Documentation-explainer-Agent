@@ -1,8 +1,9 @@
 import json
+import logging
 from typing import Annotated, cast
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File
+from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from langsmith import traceable
@@ -20,7 +21,10 @@ from backend.repositories.job_repo import create_job, get_job, list_jobs as repo
 from backend.services.crawl_service import pdf_stream, crawl_pdf_bytes
 from backend.services.github_service import crawl_github_stream
 from backend.api.dependencies.auth import get_current_user, resolve_user_from_token
+from backend.core.config import MAX_UPLOAD_SIZE
 from backend.workers.worker import get_worker
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -63,13 +67,18 @@ async def crawl_stream(
     uid: int = cast(int, current_user.id)
 
     async def event_generator():
-        if _is_github_url(url):
-            async for event in crawl_github_stream(url, user_id=uid, store=store, version=version):
-                yield f"data: {json.dumps(event)}\n\n"
-        else:
-            from backend.services.crawl_service import _crawl_stream
-            async for event in _crawl_stream(url, user_id=uid, store=store, version=version):
-                yield f"data: {json.dumps(event)}\n\n"
+        try:
+            if _is_github_url(url):
+                async for event in crawl_github_stream(url, user_id=uid, store=store, version=version):
+                    yield f"data: {json.dumps(event)}\n\n"
+            else:
+                from backend.services.crawl_service import _crawl_stream
+                async for event in _crawl_stream(url, user_id=uid, store=store, version=version):
+                    yield f"data: {json.dumps(event)}\n\n"
+        except Exception as e:
+            logger.exception("Crawl stream failed for %s: %s", url, e)
+            yield f"data: {json.dumps({'type': 'error', 'url': url, 'error': str(e)})}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'results': [], 'message': 'Crawl failed'})}\n\n"
 
     return StreamingResponse(event_generator(), media_type=STREAM_MEDIA_TYPE)
 
@@ -118,24 +127,47 @@ async def crawl_pdf_stream_endpoint(
     uid: int = cast(int, current_user.id)
 
     async def event_generator():
-        async for event in pdf_stream(url, uid, store=store, version=version):
-            yield f"data: {json.dumps(event)}\n\n"
+        try:
+            async for event in pdf_stream(url, uid, store=store, version=version):
+                yield f"data: {json.dumps(event)}\n\n"
+        except Exception as e:
+            logger.exception("PDF crawl stream failed for %s: %s", url, e)
+            yield f"data: {json.dumps({'type': 'error', 'url': url, 'error': str(e)})}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'results': [], 'message': 'Crawl failed'})}\n\n"
 
     return StreamingResponse(event_generator(), media_type=STREAM_MEDIA_TYPE)
 
 
-@router.post("/crawl/pdf/upload", responses={400: {"description": "Only PDF files are allowed"}, 500: {"description": "Internal server error"}})
+@router.post("/crawl/pdf/upload", responses={400: {"description": "Only PDF files are allowed"}, 413: {"description": "File exceeds the maximum allowed size"}, 500: {"description": "Internal server error"}})
 @traceable(run_type="chain", name="crawl_pdf_upload_endpoint")
 async def crawl_pdf_upload(
+    request: Request,
     user: Annotated[User, Depends(get_current_user)],
     file: Annotated[UploadFile, File()],
 ):
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are allowed")
+
+    content_length = request.headers.get("content-length")
+    if content_length and content_length.isdigit() and int(content_length) > MAX_UPLOAD_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File is too large. Maximum allowed size is {MAX_UPLOAD_SIZE // (1024 * 1024)} MB",
+        )
+
     try:
-        data = await file.read()
+        data = b""
+        while chunk := await file.read(1024 * 1024):
+            data += chunk
+            if len(data) > MAX_UPLOAD_SIZE:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"File is too large. Maximum allowed size is {MAX_UPLOAD_SIZE // (1024 * 1024)} MB",
+                )
         result = await crawl_pdf_bytes(file.filename, data, cast(int, user.id))
         return result
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -153,8 +185,13 @@ async def crawl_github_stream_endpoint(
     uid: int = cast(int, current_user.id)
 
     async def event_generator():
-        async for event in crawl_github_stream(url, gh_token, uid, store=store, version=version):
-            yield f"data: {json.dumps(event)}\n\n"
+        try:
+            async for event in crawl_github_stream(url, gh_token, uid, store=store, version=version):
+                yield f"data: {json.dumps(event)}\n\n"
+        except Exception as e:
+            logger.exception("GitHub crawl stream failed for %s: %s", url, e)
+            yield f"data: {json.dumps({'type': 'error', 'url': url, 'error': str(e)})}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'results': [], 'message': 'Crawl failed'})}\n\n"
 
     return StreamingResponse(event_generator(), media_type=STREAM_MEDIA_TYPE)
 

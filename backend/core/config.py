@@ -22,4 +22,7 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
 SEAWEEDFS_FILER_URL = os.getenv("SEAWEEDFS_FILER_URL", "https://seaweedfs_filer:8888")
 
+MAX_UPLOAD_SIZE_MB = int(os.getenv("MAX_UPLOAD_SIZE_MB", "25"))
+MAX_UPLOAD_SIZE = MAX_UPLOAD_SIZE_MB * 1024 * 1024
+
 REDIS_URL = os.getenv("REDIS_URL", "")

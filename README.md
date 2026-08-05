@@ -94,6 +94,22 @@ cd frontend && npm install && npm run dev
 
 Open **http://localhost:5173** — register an account, then start crawling.
 
+### nginx upload size limit
+
+If the app is served behind an nginx reverse proxy, nginx rejects uploads larger than its
+`client_max_body_size` (default **1MB**) with a `413 Request Entity Too Large` error **before**
+the backend sees them. A ready-made config is in `deploy/nginx/nginx.conf`:
+
+```bash
+# host deploy
+sudo cp deploy/nginx/nginx.conf /etc/nginx/nginx.conf
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+`client_max_body_size` must be at least `MAX_UPLOAD_SIZE_MB` (backend default `25`). Oversized
+uploads that do reach the backend now return a clean JSON `413` from `POST /crawl/pdf/upload`
+instead of an nginx error page.
+
 ## Configuration
 
 | Variable | Default | Description |
@@ -104,6 +120,7 @@ Open **http://localhost:5173** — register an account, then start crawling.
 | `SEAWEEDFS_FILER_URL` | `http://seaweedfs_filer:8888` | SeaweedFS Filer URL |
 | `JWT_SECRET_KEY` | `change-me-in-production` | JWT signing secret |
 | `MODEL` | `sentence-transformers/all-MiniLM-L6-v2` | Embedding model |
+| `MAX_UPLOAD_SIZE_MB` | `25` | Max PDF upload size (MB) for `POST /crawl/pdf/upload` |
 | `LANGSMITH_API_KEY` | — | LangSmith tracing (optional) |
 
 ## API Endpoints

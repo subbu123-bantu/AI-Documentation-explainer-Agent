@@ -190,12 +190,18 @@ async def _crawl_llms(url: str, results: list[dict], user_id: int, store=None, v
 
     run_config = CrawlerRunConfig(stream=True, verbose=False, word_count_threshold=0)
 
-    async with AsyncWebCrawler() as crawler:
-        completed = 0
-        async for result in await crawler.arun_many(pages_list, config=run_config):
-            completed += 1
-            async for event in _process_single_result(result, user_id, completed, total, results, store=store, version=version):
-                yield event
+    try:
+        async with AsyncWebCrawler() as crawler:
+            completed = 0
+            async for result in await crawler.arun_many(pages_list, config=run_config):
+                completed += 1
+                async for event in _process_single_result(result, user_id, completed, total, results, store=store, version=version):
+                    yield event
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        logger.exception("crawl4ai llms crawl failed for %s: %s", url, e)
+        yield {"type": "error", "url": url, "error": str(e)}
 
 
 async def _crawl_deep(url: str, results: list[dict], user_id: int, store=None, version=None):
@@ -213,13 +219,19 @@ async def _crawl_deep(url: str, results: list[dict], user_id: int, store=None, v
         word_count_threshold=0,
     )
 
-    async with AsyncWebCrawler() as crawler:
-        completed = 0
-        async for result in await crawler.arun(url, config=config):
-            completed += 1
-            total = "?"
-            async for event in _process_single_result(result, user_id, completed, total, results, store=store, version=version):
-                yield event
+    try:
+        async with AsyncWebCrawler() as crawler:
+            completed = 0
+            async for result in await crawler.arun(url, config=config):
+                completed += 1
+                total = "?"
+                async for event in _process_single_result(result, user_id, completed, total, results, store=store, version=version):
+                    yield event
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        logger.exception("crawl4ai deep crawl failed for %s: %s", url, e)
+        yield {"type": "error", "url": url, "error": str(e)}
 
 
 async def _crawl_stream(url: str, results: list[dict] | None = None, user_id: int | None = None, store=None, version=None):
