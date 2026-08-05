@@ -5,6 +5,25 @@ from backend.api.dependencies.database import engine
 
 def run_migrations():
     _migrate_documents()
+    _migrate_users()
+
+
+def _migrate_users():
+    inspector = inspect(engine)
+    existing = {c["name"] for c in inspector.get_columns("users")}
+    oauth_columns = {
+        "oauth_github_id": "VARCHAR(128)",
+        "oauth_google_id": "VARCHAR(128)",
+        "oauth_github_token": "VARCHAR(512)",
+        "oauth_google_token": "VARCHAR(512)",
+    }
+    for name, dtype in oauth_columns.items():
+        if name in existing:
+            continue
+        with engine.connect() as conn:
+            conn.execute(text(f"ALTER TABLE users ADD COLUMN {name} {dtype}"))
+            conn.execute(text(f"CREATE UNIQUE INDEX ix_users_{name} ON users ({name})"))
+            conn.commit()
 
 
 def _migrate_documents():
