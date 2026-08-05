@@ -2,9 +2,9 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 
 from backend.api.routes.crawl import router as crawl_router
 from backend.api.routes.ask import router as ask_router
@@ -67,15 +67,23 @@ app.include_router(ask_router)
 app.include_router(auth_router)
 
 
-@app.get("/")
-def home():
-    return {
-        "message": "Documentation AI is running"
-    }
+@app.get("/", include_in_schema=False)
+async def home():
+    if os.path.isfile(INDEX_HTML):
+        return FileResponse(INDEX_HTML)
+    return {"message": "Documentation AI is running"}
 
 
-FRONTEND_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")
-if os.path.isdir(FRONTEND_DIR):
-    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
-else:
-    logger.warning("Frontend dist not found at %s — SPA routes will not be served", FRONTEND_DIR)
+FRONTEND_DIR = os.path.realpath(os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist"))
+INDEX_HTML = os.path.join(FRONTEND_DIR, "index.html")
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+async def spa(full_path: str):
+    candidate = os.path.realpath(os.path.join(FRONTEND_DIR, full_path))
+    if candidate == FRONTEND_DIR or candidate.startswith(FRONTEND_DIR + os.sep):
+        if os.path.isfile(candidate):
+            return FileResponse(candidate)
+    if os.path.isfile(INDEX_HTML):
+        return FileResponse(INDEX_HTML)
+    raise HTTPException(status_code=404, detail="Not Found")
